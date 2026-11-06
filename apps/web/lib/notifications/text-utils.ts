@@ -2,6 +2,7 @@
 
 export const SMS_MAX_BYTES = 90;
 export const TEXT_MAX_BYTES = 2000;
+export const SUBJECT_MAX_BYTES = 40;
 export const HOSPITAL_PREFIX = "[박동만성형외과] ";
 
 /** 통신사 기준 길이: 한글·전각 문자는 2바이트, 그 외는 1바이트로 센다. */

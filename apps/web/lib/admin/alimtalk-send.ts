@@ -11,6 +11,7 @@ import { sendSms, senderPhoneMasked } from "@/lib/notifications/sms";
 import {
   HOSPITAL_PREFIX,
   TEXT_MAX_BYTES,
+  SUBJECT_MAX_BYTES,
   fillPlaceholders,
   hasPlaceholders,
   smsByteLength,
@@ -362,8 +363,10 @@ export async function getSmsSender(): Promise<string | null> {
   return senderPhoneMasked();
 }
 
-export async function sendTextBatch(input: { text: string; withPrefix: boolean; phones: string[] }): Promise<BatchResult> {
+export async function sendTextBatch(input: { text: string; subject?: string; withPrefix: boolean; phones: string[] }): Promise<BatchResult> {
   if (!(await requireAdmin()).ok) return { ok: false, sent: 0, failed: [], error: "로그인이 필요합니다." };
+  const subject = input.subject?.trim() ?? "";
+  if (smsByteLength(subject) > SUBJECT_MAX_BYTES) return { ok: false, sent: 0, failed: [], error: "제목은 40바이트 이내로 입력해주세요." };
   const raw = input.text.trim();
   if (!raw) return { ok: false, sent: 0, failed: [], error: "문구를 입력해주세요." };
   if (hasPlaceholders(raw)) {
@@ -382,12 +385,12 @@ export async function sendTextBatch(input: { text: string; withPrefix: boolean; 
   async function worker() {
     while (next < phones.length) {
       const phone = phones[next++];
-      const claim = await claimSend(phone, `text:${sha("sha1", text)}`);
+      const claim = await claimSend(phone, `text:${sha("sha1", subject ? JSON.stringify([subject, text]) : text)}`);
       if (!claim.ok) {
         failed.push({ phone, reason: DUPLICATE_REASON });
         continue;
       }
-      const res = await sendSms({ to: phone, text });
+      const res = await sendSms({ to: phone, text, subject });
       if (res.ok) sent++;
       else {
         failed.push({ phone, reason: res.error.slice(0, 120) });
@@ -401,10 +404,13 @@ export async function sendTextBatch(input: { text: string; withPrefix: boolean; 
 
 export async function sendTextToReservations(input: {
   text: string;
+  subject?: string;
   withPrefix: boolean;
   reservationIds: string[];
 }): Promise<BatchResult> {
   if (!(await requireAdmin()).ok) return { ok: false, sent: 0, failed: [], error: "로그인이 필요합니다." };
+  const subject = input.subject?.trim() ?? "";
+  if (smsByteLength(subject) > SUBJECT_MAX_BYTES) return { ok: false, sent: 0, failed: [], error: "제목은 40바이트 이내로 입력해주세요." };
   const raw = input.text.trim();
   if (!raw) return { ok: false, sent: 0, failed: [], error: "문구를 입력해주세요." };
 
@@ -449,12 +455,12 @@ export async function sendTextToReservations(input: {
   async function worker() {
     while (next < jobs.length) {
       const job = jobs[next++];
-      const claim = await claimSend(job.phone, `text:${sha("sha1", job.text)}`);
+      const claim = await claimSend(job.phone, `text:${sha("sha1", subject ? JSON.stringify([subject, job.text]) : job.text)}`);
       if (!claim.ok) {
         failed.push({ phone: job.label, reason: DUPLICATE_REASON });
         continue;
       }
-      const res = await sendSms({ to: job.phone, text: job.text });
+      const res = await sendSms({ to: job.phone, text: job.text, subject });
       if (res.ok) sent++;
       else {
         failed.push({ phone: job.label, reason: res.error.slice(0, 120) });

@@ -8,6 +8,7 @@ import {
   PLACEHOLDERS,
   SMS_MAX_BYTES,
   TEXT_MAX_BYTES,
+  SUBJECT_MAX_BYTES,
   fillPlaceholders,
   hasPlaceholders,
   smsByteLength,
@@ -57,8 +58,9 @@ type Channel = "alimtalk" | "text";
 export default function AlimtalkSendPage() {
   const [availability, setAvailability] = useState<ManualTemplateInfo[] | null>(null);
   const [templateKey, setTemplateKey] = useState(MANUAL_TEMPLATES[0].key);
-  const [mode, setMode] = useState<Mode>("reservations");
-  const [channel, setChannel] = useState<Channel>("alimtalk");
+  const [mode, setMode] = useState<Mode>("numbers");
+  const [channel, setChannel] = useState<Channel>("text");
+  const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [withPrefix, setWithPrefix] = useState(true);
   const [sender, setSender] = useState<string | null | undefined>(undefined);
@@ -104,9 +106,10 @@ export default function AlimtalkSendPage() {
 
   const sampleText = composeText({ 이름: "홍길동", 날짜: "2026년 10월 27일(화)", 시간: "16:00" });
   const textBytes = smsByteLength(sampleText);
+  const subjectBytes = smsByteLength(subject.trim());
   const textInvalid =
     isText &&
-    (!body.trim() || textBytes > TEXT_MAX_BYTES || (mode === "numbers" && hasPlaceholders(body)) || sender === null);
+    (!body.trim() || textBytes > TEXT_MAX_BYTES || subjectBytes > SUBJECT_MAX_BYTES || (mode === "numbers" && hasPlaceholders(body)) || !sender);
 
   // 번호 직접 입력 방식
   const manualPreview = isText ? composeText({}) : renderTemplateBody(template.body, values);
@@ -155,7 +158,7 @@ export default function AlimtalkSendPage() {
 
   async function handleSend() {
     if (!canSend) return;
-    const sample = mode === "numbers" ? manualPreview : reservationPreview(pickedEligible[0]);
+    const sample = (isText && subject.trim() ? `제목: ${subject.trim()}\n` : "") + (mode === "numbers" ? manualPreview : reservationPreview(pickedEligible[0]));
     const ok = window.confirm(
       `${isText ? "문자(SMS/LMS)를" : `"${template.name}" 알림톡을`} ${count}명에게 발송합니다.\n\n${sample}${mode === "reservations" && count > 1 ? "\n(받는 분마다 본인 예약 날짜·시간이 들어갑니다)" : ""}\n\n발송 후에는 취소할 수 없습니다. 계속할까요?`,
     );
@@ -177,8 +180,8 @@ export default function AlimtalkSendPage() {
         try {
           const call = isText
             ? mode === "numbers"
-              ? sendTextBatch({ text: body, withPrefix, phones: chunk })
-              : sendTextToReservations({ text: body, withPrefix, reservationIds: chunk })
+              ? sendTextBatch({ text: body, subject, withPrefix, phones: chunk })
+              : sendTextToReservations({ text: body, subject, withPrefix, reservationIds: chunk })
             : mode === "numbers"
               ? sendAlimtalkBatch({ templateKey, variables: values, phones: chunk })
               : sendAlimtalkToReservations({ templateKey, reservationIds: chunk });
@@ -205,7 +208,7 @@ export default function AlimtalkSendPage() {
           recordBroadcast({
             templateKey: isText ? "custom_text" : templateKey,
             variables: isText
-              ? { 문구: body.trim().slice(0, 500), 방식: mode === "numbers" ? "번호 직접 입력" : "예약 환자 선택" }
+              ? { 제목: subject.trim(), 문구: body.trim().slice(0, 500), 방식: mode === "numbers" ? "번호 직접 입력" : "예약 환자 선택" }
               : mode === "numbers"
                 ? values
                 : { 방식: "예약 환자 선택" },
@@ -235,8 +238,8 @@ export default function AlimtalkSendPage() {
   return (
     <div>
       <div className="mb-4 flex items-end justify-between">
-        <h1 className="font-[family-name:var(--font-display)] text-[1.4rem] font-bold">알림톡 발송</h1>
-        <div className="text-[0.8rem] text-[var(--ink-soft)]">승인된 템플릿으로만 보낼 수 있어요</div>
+        <h1 className="font-[family-name:var(--font-display)] text-[1.4rem] font-bold">문자·알림톡 발송</h1>
+        <div className="text-[0.8rem] text-[var(--ink-soft)]">{isText ? "솔라피로 단문·장문 문자를 보냅니다" : "승인된 템플릿으로 알림톡을 보냅니다"}</div>
       </div>
 
       <section className="mb-4 rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-4">
@@ -252,10 +255,19 @@ export default function AlimtalkSendPage() {
 
         {isText ? (
           <div>
+            <label className="mb-3 block text-[0.82rem] font-semibold">
+              제목 (선택 사항)
+              <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={40}
+                placeholder="제목을 입력하면 장문 문자로 발송됩니다" className={`${inputCls} mt-1`} />
+              <span className={subjectBytes > SUBJECT_MAX_BYTES ? "text-[var(--danger)]" : "text-[var(--ink-soft)]"}>
+                {subjectBytes}/{SUBJECT_MAX_BYTES}바이트 · 한글 최대 20자
+              </span>
+            </label>
             <textarea
+              aria-label="문자 내용"
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              rows={5}
+              rows={9}
               placeholder={"보낼 문구를 직접 작성하세요.\n예) {이름}님, {날짜} {시간} 예약 관련하여 안내드립니다."}
               className={inputCls}
             />
@@ -277,7 +289,7 @@ export default function AlimtalkSendPage() {
               맨 앞에 <b>{HOSPITAL_PREFIX.trim()}</b> 붙이기
             </label>
             <div className="mt-2 text-[0.76rem] text-[var(--ink-soft)]">
-              길이 {textBytes}바이트 · {textBytes > SMS_MAX_BYTES ? "장문(LMS)" : "단문(SMS)"}으로 발송됩니다
+              길이 {textBytes}/{TEXT_MAX_BYTES}바이트 · {subject.trim() || textBytes > SMS_MAX_BYTES ? "장문(LMS)" : "단문(SMS)"}으로 발송됩니다
               {textBytes > TEXT_MAX_BYTES && (
                 <span className="text-[var(--danger)]"> · 너무 깁니다(최대 {TEXT_MAX_BYTES}바이트)</span>
               )}
@@ -335,7 +347,7 @@ export default function AlimtalkSendPage() {
           <div>
             <p className="mb-2 text-[0.76rem] text-[var(--ink-soft)]">
               확정된 예약 중에서 고르세요. 받는 분마다 <b>본인 예약의 날짜·시간</b>이 자동으로 들어갑니다.
-              {templateKey === "reminder_d1" && " 이 템플릿은 내일 예약만 선택할 수 있어요."}
+              {!isText && templateKey === "reminder_d1" && " 이 템플릿은 내일 예약만 선택할 수 있어요."}
             </p>
             <div className="mb-2 flex flex-wrap items-center gap-2 text-[0.76rem]">
               <button
@@ -430,6 +442,7 @@ export default function AlimtalkSendPage() {
               </div>
               <div className="mt-3 text-[0.76rem] font-semibold text-[var(--ink-soft)]">발송될 내용 미리보기</div>
               <div className="mt-1 whitespace-pre-line rounded-[4px_14px_14px_14px] bg-[#fee500] px-3.5 py-3 text-[0.82rem] leading-[1.6] text-[#3c1e1e]">
+                {isText && subject.trim() && <b className="mb-2 block">{subject.trim()}</b>}
                 {manualPreview}
               </div>
               <p className="mt-1.5 text-[0.72rem] text-[var(--ink-soft)]">모든 받는 사람에게 같은 문구가 갑니다.</p>
@@ -437,6 +450,7 @@ export default function AlimtalkSendPage() {
 
             <div>
               <textarea
+                aria-label="받는 사람 휴대폰 번호"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={6}

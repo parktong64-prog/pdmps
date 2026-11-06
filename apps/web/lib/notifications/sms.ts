@@ -5,7 +5,7 @@ import "server-only";
 
 import { createHmac, randomBytes } from "crypto";
 
-import { SMS_MAX_BYTES, TEXT_MAX_BYTES, smsByteLength } from "./text-utils";
+import { SMS_MAX_BYTES, TEXT_MAX_BYTES, SUBJECT_MAX_BYTES, smsByteLength } from "./text-utils";
 
 const API_URL = "https://api.solapi.com/messages/v4/send";
 
@@ -24,7 +24,7 @@ export function senderPhoneMasked(): string | null {
 
 export type SmsResult = { ok: true } | { ok: false; error: string };
 
-export async function sendSms(input: { to: string; text: string }): Promise<SmsResult> {
+export async function sendSms(input: { to: string; text: string; subject?: string }): Promise<SmsResult> {
   const apiKey = process.env.SOLAPI_API_KEY;
   const apiSecret = process.env.SOLAPI_API_SECRET;
   const from = process.env.SOLAPI_SENDER_PHONE;
@@ -34,7 +34,9 @@ export async function sendSms(input: { to: string; text: string }): Promise<SmsR
   const bytes = smsByteLength(input.text);
   if (bytes === 0) return { ok: false, error: "문구가 비어 있습니다." };
   if (bytes > TEXT_MAX_BYTES) return { ok: false, error: "문구가 너무 깁니다." };
-  const isLms = bytes > SMS_MAX_BYTES;
+  const subject = input.subject?.trim() ?? "";
+  if (smsByteLength(subject) > SUBJECT_MAX_BYTES) return { ok: false, error: "제목은 40바이트 이내로 입력해주세요." };
+  const isLms = !!subject || bytes > SMS_MAX_BYTES;
 
   try {
     const res = await fetch(API_URL, {
@@ -46,7 +48,7 @@ export async function sendSms(input: { to: string; text: string }): Promise<SmsR
           from: from.replace(/\D/g, ""),
           text: input.text,
           type: isLms ? "LMS" : "SMS",
-          ...(isLms ? { subject: "박동만성형외과" } : {}),
+          ...(isLms ? { subject: subject || "박동만성형외과" } : {}),
         },
       }),
       signal: AbortSignal.timeout(8000),
