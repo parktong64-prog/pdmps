@@ -17,6 +17,7 @@ export const ZH: ForeignText = {
     telLabel: "电话",
     websiteLabel: "网站",
     officerLabel: "个人信息保护负责人",
+    officerName: "Dongkyu Park",
     backHome: "‹ 返回首页",
     effective: "施行日期",
     policyDate: "2026年9月28日",

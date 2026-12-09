@@ -47,7 +47,7 @@ export default function ZhPrivacyPage() {
       </Section>
       <Section title="7. 个人信息保护负责人">
         <p>
-          姓名：{officer.name} · 电子邮箱：{officer.email}
+          姓名：{site.officerName} · 电子邮箱：{officer.email}
         </p>
         <p>
           {site.name} · {site.address} · {site.telLabel} {site.phone}

@@ -79,6 +79,7 @@ export const ENG = {
     telLabel: "Tel",
     websiteLabel: "Website",
     officerLabel: "Privacy officer",
+    officerName: "Dongkyu Park",
     backHome: "‹ Back to home",
     effective: "Effective",
     policyDate: BUSINESS.policyDateEn as string,

@@ -67,7 +67,7 @@ export default function RuPrivacyPage() {
       </Section>
       <Section title="7. Ответственный за защиту данных">
         <p>
-          Имя: {officer.name} · Эл. почта: {officer.email}
+          Имя: {site.officerName} · Эл. почта: {officer.email}
         </p>
         <p>
           {site.name} · {site.address} · {site.telLabel} {site.phone}

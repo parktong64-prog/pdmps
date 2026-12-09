@@ -27,6 +27,7 @@ export const RU: ForeignText = {
     telLabel: "Тел.",
     websiteLabel: "Сайт",
     officerLabel: "Ответственный за защиту данных",
+    officerName: "Пак Дон Гю",
     backHome: "‹ На главную",
     effective: "Действует с",
     policyDate: "28 сентября 2026 г.",

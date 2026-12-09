@@ -22,7 +22,7 @@ export function SiteFooter({ lang = "ko" }: { lang?: Lang }) {
             {site.telLabel} {site.phone}
           </div>
           <div>
-            {site.officerLabel} {BUSINESS.privacyOfficer.name} ({BUSINESS.privacyOfficer.email})
+            {site.officerLabel} {site.officerName} ({BUSINESS.privacyOfficer.email})
           </div>
           <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 font-medium text-[var(--ink)]">
             <Link href={localePath(lang, "/terms")} className="underline underline-offset-2">

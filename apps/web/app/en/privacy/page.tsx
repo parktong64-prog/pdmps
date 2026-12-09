@@ -66,7 +66,7 @@ export default function EnPrivacyPage() {
       </Section>
       <Section title="7. Privacy officer">
         <p>
-          Name: {officer.name} · Email: {officer.email}
+          Name: {SITE_EN.officerName} · Email: {officer.email}
         </p>
         <p>
           {SITE_EN.name} · {SITE_EN.address} · Tel {SITE_EN.phone}
