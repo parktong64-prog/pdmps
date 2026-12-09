@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Facelift Consultation Booking | PDM Plastic Surgery (Seoul)",
   description:
     "Book a facelift consultation with Dr. Park Dong-man at PDM Plastic Surgery in Seoul. Watch the guide video and reserve your appointment online.",
-  alternates: { canonical: "/en", languages: { ko: "/", en: "/en" } },
+  alternates: { canonical: "/en", languages: { ko: "/", en: "/en", zh: "/zh", ru: "/ru" } },
   openGraph: {
     title: "Facelift Consultation Booking | PDM Plastic Surgery (Seoul)",
     description: "Watch the guide video and book a facelift consultation with Dr. Park Dong-man.",

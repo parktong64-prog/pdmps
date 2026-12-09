@@ -12,6 +12,7 @@ import {
   type StepMediaType,
 } from "@/lib/admin/media";
 import { createClient } from "@/lib/supabase/client";
+import type { Lang } from "@/lib/i18n/patient";
 
 const MEDIA_BUCKET = "procedure-media";
 
@@ -297,9 +298,7 @@ function formatDuration(sec: number | null) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-type VideoLang = "ko" | "en" | "zh" | "ru";
-
-const VIDEO_LANGS: { lang: VideoLang; label: string }[] = [
+const VIDEO_LANGS: { lang: Lang; label: string }[] = [
   { lang: "ko", label: "한국어 화면 영상" },
   { lang: "en", label: "영어 화면 영상 (해외 환자용 /en)" },
   { lang: "zh", label: "중국어 화면 영상" },
@@ -320,7 +319,7 @@ function VideosTab() {
   );
 }
 
-function VideoPanel({ lang }: { lang: VideoLang }) {
+function VideoPanel({ lang }: { lang: Lang }) {
   const [id, setId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [durationSec, setDurationSec] = useState<number | null>(null);

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { WEEKDAY_LABEL, TIMES, dateKey, isClosedDay, isRedDay, redDayName, isSlotInPast } from "@/lib/booking";
 import { getMonthSlotStates, type TimeState } from "@/lib/schedule/actions";
 import { useFunnelTrack } from "@/lib/funnel/useFunnelTrack";
-import { ENG, SITE_EN, localePath, type Lang } from "@/lib/i18n/patient";
+import { foreignText, isForeign, localePath, type Lang } from "@/lib/i18n/patient";
 
 const now = new Date();
 // 병원이 예약을 열어둔 기간: 이번 달부터 5개월 뒤까지(총 6개월)
@@ -28,16 +28,11 @@ function dayStatus(y: number, m: number, d: number, slotStates: Record<string, T
 
 type Selected = { y: number; m: number; d: number; key: string; weekday: string; time: string | null };
 
-/** 13:00 → 1:00 PM (영어 화면용 12시간제) */
-function time12(time: string) {
-  const [h, mm] = time.split(":").map(Number);
-  return `${((h + 11) % 12) + 1}:${String(mm).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
-}
-
 export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
   useFunnelTrack("schedule");
-  const en = lang === "en";
-  const E = ENG.schedule;
+  const intl = isForeign(lang);
+  const T = foreignText(lang);
+  const E = T.schedule;
   const router = useRouter();
   const [monthIndex, setMonthIndex] = useState(0);
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -72,7 +67,7 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
   function openTimeView(d: number) {
     const key = dateKey(y, m, d);
     const dow = new Date(y, m, d).getDay();
-    const weekday = en ? E.weekdayShort[dow] : WEEKDAY_LABEL[dow];
+    const weekday = intl ? E.weekdayShort[dow] : WEEKDAY_LABEL[dow];
     setSelected({ y, m, d, key, weekday, time: null });
   }
 
@@ -81,8 +76,8 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
   }
 
   const when = selected?.time
-    ? en
-      ? `${selected.weekday}, ${E.monthShort[selected.m]} ${selected.d} · ${time12(selected.time)} (KST)`
+    ? intl
+      ? E.when(selected.m, selected.d, selected.weekday, selected.time)
       : `${selected.m + 1}월 ${selected.d}일(${selected.weekday}) ${selected.time}`
     : null;
 
@@ -100,14 +95,14 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
       <div className="mx-auto max-w-[520px] px-5 pt-3 pb-12">
         <div className="mb-3">
-          <div className={`mb-1 font-bold text-[var(--accent-ink)] uppercase ${en ? "whitespace-nowrap text-[0.68rem] tracking-[0.05em]" : "text-xs tracking-[0.14em]"}`}>
-            {en ? SITE_EN.eyebrow : "Face Lift 전문 · 박동만 원장"}
+          <div className={`mb-1 font-bold text-[var(--accent-ink)] uppercase ${intl ? "whitespace-nowrap text-[0.68rem] tracking-[0.05em]" : "text-xs tracking-[0.14em]"}`}>
+            {intl ? T.site.eyebrow : "Face Lift 전문 · 박동만 원장"}
           </div>
           <h1 className="mb-1 font-[family-name:var(--font-display)] text-[1.6rem] font-bold">
-            {en ? E.title : "예약 캘린더"}
+            {intl ? E.title : "예약 캘린더"}
           </h1>
           <p className="text-[1.02rem] leading-[1.65] font-bold text-[var(--ink)]">
-            {en ? E.lead : "병원에서 열어둔 날짜 중 원하는 날을 고르면, 그 날의 예약 가능한 시간을 선택할 수 있어요."}
+            {intl ? E.lead : "병원에서 열어둔 날짜 중 원하는 날을 고르면, 그 날의 예약 가능한 시간을 선택할 수 있어요."}
           </p>
         </div>
 
@@ -116,7 +111,7 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
             <div className="mb-4 flex items-center justify-between">
               <button
                 type="button"
-                aria-label={en ? E.prev : "이전 달"}
+                aria-label={intl ? E.prev : "이전 달"}
                 disabled={monthIndex === 0}
                 onClick={() => setMonthIndex((i) => Math.max(0, i - 1))}
                 className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--ink)] pb-0.5 text-[1.9rem] leading-none font-bold text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-30"
@@ -124,11 +119,11 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
                 ‹
               </button>
               <div className="font-[family-name:var(--font-display)] text-[1.05rem] font-bold">
-                {en ? E.monthLabel(y, m) : `${y}년 ${m + 1}월`}
+                {intl ? E.monthLabel(y, m) : `${y}년 ${m + 1}월`}
               </div>
               <button
                 type="button"
-                aria-label={en ? E.next : "다음 달"}
+                aria-label={intl ? E.next : "다음 달"}
                 disabled={monthIndex === MONTHS.length - 1}
                 onClick={() => setMonthIndex((i) => Math.min(MONTHS.length - 1, i + 1))}
                 className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[var(--ink)] pb-0.5 text-[1.9rem] leading-none font-bold text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-30"
@@ -140,16 +135,16 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
             <div className="mb-3.5 flex gap-4 text-[0.75rem] font-bold text-[var(--ink)]">
               <span className="inline-flex items-center gap-1.5">
                 <i className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                {en ? E.legendOpen : "예약 가능"}
+                {intl ? E.legendOpen : "예약 가능"}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <i className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--ink-faint)]" />
-                {en ? E.legendClosed : "휴진 · 마감"}
+                {intl ? E.legendClosed : "휴진 · 마감"}
               </span>
             </div>
 
             <div className="mb-1 grid grid-cols-7">
-              {(en ? E.weekdays : [...WEEKDAY_LABEL.slice(1), WEEKDAY_LABEL[0]]).map((w, i) => (
+              {(intl ? E.weekdays : [...WEEKDAY_LABEL.slice(1), WEEKDAY_LABEL[0]]).map((w, i) => (
                 <span
                   key={w}
                   className={`py-1 text-center text-[0.75rem] font-bold ${i >= 5 ? "text-[var(--danger)]" : "text-[var(--ink)]"}`}
@@ -160,7 +155,7 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
             </div>
 
             {slotStates === null ? (
-              <div className="py-10 text-center text-[0.82rem] text-[var(--ink-soft)]">{en ? E.loading : "불러오는 중…"}</div>
+              <div className="py-10 text-center text-[0.82rem] text-[var(--ink-soft)]">{intl ? E.loading : "불러오는 중…"}</div>
             ) : (
               <div className="grid grid-cols-7 gap-[3px]">
                 {Array.from({ length: firstWeekday }).map((_, i) => (
@@ -195,7 +190,7 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
                           status.reason === "휴" ? "text-[var(--danger)]" : "text-[var(--ink-soft)]"
                         }`}
                       >
-                        {en ? (status.reason === "휴" ? E.holidayMark : E.closedMark) : status.reason}
+                        {intl ? (status.reason === "휴" ? E.holidayMark : E.closedMark) : status.reason}
                       </span>
                     ) : null}
                   </button>
@@ -204,7 +199,7 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
             )}
 
             <p className="mt-3.5 text-center text-[0.7rem] leading-[1.6] text-[var(--ink-soft)]">
-              {en ? `${E.footnote} ${E.tzNote}` : "병원 관리자가 등록한 진료 가능 일정 기준입니다. 이후 일정은 순차적으로 열립니다."}
+              {intl ? `${E.footnote} ${E.tzNote}` : "병원 관리자가 등록한 진료 가능 일정 기준입니다. 이후 일정은 순차적으로 열립니다."}
             </p>
           </div>
         ) : (
@@ -214,12 +209,12 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
               onClick={() => setSelected(null)}
               className="mb-4 text-[0.98rem] font-bold text-[var(--ink-soft)] underline underline-offset-2"
             >
-              {en ? E.anotherDate : "‹ 다른 날짜 선택"}
+              {intl ? E.anotherDate : "‹ 다른 날짜 선택"}
             </button>
             <div className="mb-3.5 text-[1.12rem] font-bold">
-              {en ? E.dayTitle(selected.m, selected.d, selected.weekday) : `${selected.m + 1}월 ${selected.d}일(${selected.weekday})`}
+              {intl ? E.dayTitle(selected.m, selected.d, selected.weekday) : `${selected.m + 1}월 ${selected.d}일(${selected.weekday})`}
               <span className="mt-0.5 block text-[0.98rem] font-semibold text-[var(--ink-soft)]">
-                {en ? E.availableTimes : "박동만 원장 · 예약 가능 시간"}
+                {intl ? E.availableTimes : "박동만 원장 · 예약 가능 시간"}
               </span>
             </div>
             <div className="mx-auto grid max-w-[270px] grid-cols-3 gap-1.5">
@@ -240,7 +235,7 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
                           : "border-[var(--line)] bg-[var(--card-bg)] text-[var(--ink)] hover:border-[var(--accent)]"
                     }`}
                   >
-                    {taken ? (en ? `${time12(time)} · ${E.timeFull}` : `${time} 마감`) : en ? time12(time) : time}
+                    {taken ? (intl ? `${E.time(time)} · ${E.timeFull}` : `${time} 마감`) : intl ? E.time(time) : time}
                   </button>
                 );
               })}
@@ -250,17 +245,17 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
 
         {selected && (
           <div className="mt-5 rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] p-[18px] shadow-[0_18px_40px_-24px_rgba(42,31,34,0.35)]">
-            <div className="flex justify-between py-0 text-[1.02rem] leading-[1.15] text-[var(--ink-soft)]">
-              <span>{en ? E.rowProcedure : "시술"}</span>
-              <b className="font-semibold text-[var(--ink)]">Face Lift</b>
+            <div className="flex justify-between gap-3 py-0 text-[1.02rem] leading-[1.15] text-[var(--ink-soft)]">
+              <span>{intl ? E.rowProcedure : "시술"}</span>
+              <b className="text-right font-semibold text-[var(--ink)]">Face Lift</b>
             </div>
-            <div className="flex justify-between py-0 text-[1.02rem] leading-[1.15] text-[var(--ink-soft)]">
-              <span>{en ? E.rowDoctor : "담당"}</span>
-              <b className="font-semibold text-[var(--ink)]">{en ? E.doctor : "박동만 원장"}</b>
+            <div className="flex justify-between gap-3 py-0 text-[1.02rem] leading-[1.15] text-[var(--ink-soft)]">
+              <span>{intl ? E.rowDoctor : "담당"}</span>
+              <b className="text-right font-semibold text-[var(--ink)]">{intl ? E.doctor : "박동만 원장"}</b>
             </div>
-            <div className="flex justify-between py-0 text-[1.02rem] leading-[1.15] text-[var(--ink-soft)]">
-              <span>{en ? E.rowWhen : "일시"}</span>
-              <b className="font-semibold text-[var(--ink)]">{when ?? "-"}</b>
+            <div className="flex justify-between gap-3 py-0 text-[1.02rem] leading-[1.15] text-[var(--ink-soft)]">
+              <span>{intl ? E.rowWhen : "일시"}</span>
+              <b className="text-right font-semibold text-[var(--ink)]">{when ?? "-"}</b>
             </div>
             <button
               type="button"
@@ -268,10 +263,10 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
               onClick={handleNext}
               className="mt-3 block w-full rounded-[10px] bg-[var(--accent)] py-3.5 text-center text-[1.12rem] font-bold text-white transition-[filter,opacity] hover:brightness-[1.06] disabled:pointer-events-none disabled:opacity-40"
             >
-              {en ? E.cta : "다음 · 예약자 정보 입력"}
+              {intl ? E.cta : "다음 · 예약자 정보 입력"}
             </button>
             <div className="mt-2.5 text-center text-[0.85rem] font-semibold text-[var(--ink-soft)]">
-              {en ? E.hold : "선택한 시간은 결제 전까지 10분간 임시로 잡아드려요"}
+              {intl ? E.hold : "선택한 시간은 결제 전까지 10분간 임시로 잡아드려요"}
             </div>
           </div>
         )}

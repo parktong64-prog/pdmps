@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFunnelTrack } from "@/lib/funnel/useFunnelTrack";
-import { ENG, SITE_EN, localePath, type Lang } from "@/lib/i18n/patient";
+import { foreignText, isForeign, localePath, type Lang } from "@/lib/i18n/patient";
 
 const STORAGE_KEY = "faceLiftVideoWatched";
 const STORAGE_KEY_EN = "faceLiftVideoWatchedEn";
@@ -17,9 +17,10 @@ type VideoInfo = {
 } | null;
 
 export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo; lang?: Lang }) {
-  const en = lang === "en";
-  const E = ENG.consult;
-  const storageKey = en ? STORAGE_KEY_EN : STORAGE_KEY;
+  const intl = isForeign(lang);
+  const T = foreignText(lang);
+  const E = T.consult;
+  const storageKey = lang === "ko" ? STORAGE_KEY : lang === "en" ? STORAGE_KEY_EN : `${STORAGE_KEY}_${lang}`;
   useFunnelTrack("intro_video");
   const router = useRouter();
   const [progress, setProgress] = useState(0);
@@ -119,17 +120,17 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
 
   return (
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
-      <div className={`mx-auto max-w-[640px] px-5 pb-10 ${en ? "pt-3" : "pt-4"}`}>
+      <div className={`mx-auto max-w-[640px] px-5 pb-10 ${intl ? "pt-3" : "pt-4"}`}>
         {/* 히어로 */}
         <div className="mb-3">
-          <div className={`mb-1 font-bold text-[var(--accent-ink)] uppercase ${en ? "whitespace-nowrap text-[0.68rem] tracking-[0.05em]" : "text-xs tracking-[0.14em]"}`}>
-            {en ? SITE_EN.eyebrow : "Face Lift 전문 · 박동만 원장"}
+          <div className={`mb-1 font-bold text-[var(--accent-ink)] uppercase ${intl ? "whitespace-nowrap text-[0.68rem] tracking-[0.05em]" : "text-xs tracking-[0.14em]"}`}>
+            {intl ? T.site.eyebrow : "Face Lift 전문 · 박동만 원장"}
           </div>
           <h1 className="mb-1.5 font-[family-name:var(--font-display)] text-[1.7rem] font-bold">
-            {en ? E.title : "수술 방법 안내"}
+            {intl ? E.title : "수술 방법 안내"}
           </h1>
-          <p className={`text-sm text-[var(--ink-soft)] ${en ? "leading-[1.5]" : "leading-[1.65]"}`}>
-            {en
+          <p className={`text-sm text-[var(--ink-soft)] ${intl ? "leading-[1.5]" : "leading-[1.65]"}`}>
+            {intl
               ? E.lead
               : "Face Lift(안면거상술)가 어떤 과정으로 진행되는지 미리 확인하세요. 실제 시술 범위와 방법은 방문 상담에서 원장이 진단 후 최종 결정합니다."}
           </p>
@@ -137,7 +138,7 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
 
         {/* 팩트 스트립 */}
         <div className="mb-3 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--line)]">
-          {(en
+          {(intl
             ? E.facts
             : [
                 { v: "3~4시간", l: "평균 소요시간" },
@@ -145,15 +146,15 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
                 { v: "당일 귀가", l: "입원 여부" },
               ]
           ).map((f) => (
-            <div key={f.l} className={`bg-[var(--card-bg)] px-2.5 text-center ${en ? "py-2.5" : "py-3.5"}`}>
-              <div className={`font-[family-name:var(--font-mono-kr)] font-semibold ${en ? "text-[0.8rem] leading-tight" : "text-[1.05rem]"}`}>{f.v}</div>
+            <div key={f.l} className={`bg-[var(--card-bg)] px-2.5 text-center ${intl ? "py-2.5" : "py-3.5"}`}>
+              <div className={`font-[family-name:var(--font-mono-kr)] font-semibold ${intl ? "text-[0.8rem] leading-tight" : "text-[1.05rem]"}`}>{f.v}</div>
               <div className="mt-1 text-[0.66rem] text-[var(--ink-soft)]">{f.l}</div>
             </div>
           ))}
         </div>
 
         {/* 영상 카드 */}
-        <div className={`rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] ${en ? "mb-3 p-2" : "mb-4 p-3"}`}>
+        <div className={`rounded-2xl border border-[var(--line)] bg-[var(--card-bg)] ${intl ? "mb-3 p-2" : "mb-4 p-3"}`}>
           {video?.video_url ? (
             <div className="relative aspect-video w-full overflow-hidden rounded-[11px] bg-black">
               <video
@@ -178,7 +179,7 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
                 <button
                   type="button"
                   onClick={handleRealPlay}
-                  aria-label={en ? E.playLabel : "시술 안내 영상 재생"}
+                  aria-label={intl ? E.playLabel : "시술 안내 영상 재생"}
                   className="absolute inset-0 flex items-center justify-center bg-black/10"
                 >
                   <div className="flex h-[58px] w-[58px] items-center justify-center rounded-full bg-white/25">
@@ -191,7 +192,7 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
             <button
               type="button"
               onClick={handleSimulatedPlay}
-              aria-label={en ? E.playLabel : "시술 안내 영상 재생"}
+              aria-label={intl ? E.playLabel : "시술 안내 영상 재생"}
               className="relative aspect-video w-full cursor-pointer overflow-hidden rounded-[11px] border-none bg-[linear-gradient(145deg,#241d20,#3a2c30)] p-0"
             >
               <div className="absolute inset-0 flex items-center justify-center">
@@ -206,7 +207,7 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
               <div className="absolute bottom-3 left-3.5 text-left text-sm font-semibold text-white">
                 {video?.title ?? "Face Lift 과정 안내"}
                 <span className="mt-0.5 block text-[0.66rem] font-medium text-[#d8cdd0]">
-                  {en ? E.placeholderBy : "박동만 원장"} · {durationLabel}
+                  {intl ? E.placeholderBy : "박동만 원장"} · {durationLabel}
                 </span>
               </div>
               <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
@@ -222,20 +223,20 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
             {watched ? (
               <span className="inline-flex items-center gap-1.5 font-bold text-[var(--success)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
-                {en ? E.watched : "시청 완료"}
+                {intl ? E.watched : "시청 완료"}
               </span>
             ) : (
-              <span>{playing ? (en ? E.playing : "재생 중…") : en ? E.notWatched : "아직 시청하지 않았어요"}</span>
+              <span>{playing ? (intl ? E.playing : "재생 중…") : intl ? E.notWatched : "아직 시청하지 않았어요"}</span>
             )}
           </div>
           {autoMuted && playing && !watched && (
             <p className="mt-2 text-[0.72rem] leading-[1.5] font-semibold text-[var(--accent-ink)]">
-              {en ? E.autoMuted : "소리가 꺼진 채로 재생 중이에요. 영상 아래 스피커 버튼을 눌러 소리를 켜세요."}
+              {intl ? E.autoMuted : "소리가 꺼진 채로 재생 중이에요. 영상 아래 스피커 버튼을 눌러 소리를 켜세요."}
             </p>
           )}
           {!video?.video_url && (
             <p className="mt-2.5 text-[0.7rem] leading-[1.5] text-[var(--ink-soft)]">
-              {en
+              {intl
                 ? E.videoMissing
                 : "실제 시술 안내 영상 업로드 전 미리보기 화면입니다. 재생 버튼을 누르면 시청 흐름을 확인할 수 있어요."}
             </p>
@@ -247,16 +248,16 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
           <button
             type="button"
             onClick={() => router.push(localePath(lang, "/consult/steps"))}
-            className={`rounded-[11px] bg-[var(--accent)] px-3 py-[22px] text-center font-bold leading-tight tracking-wide text-white transition-[filter,opacity] hover:brightness-[1.06] ${en ? "text-[1.35rem]" : "text-[1.7rem]"}`}
+            className={`rounded-[11px] bg-[var(--accent)] px-3 py-[22px] text-center font-bold leading-tight tracking-wide text-white transition-[filter,opacity] hover:brightness-[1.06] ${lang === "ru" ? "text-[1.15rem]" : intl ? "text-[1.35rem]" : "text-[1.7rem]"}`}
           >
-            {en ? E.next : "다음 · 진행 과정 보기"}
+            {intl ? E.next : "다음 · 진행 과정 보기"}
           </button>
           <span className="text-center text-[0.72rem] font-bold text-[var(--ink)]">
             {watched
-              ? en
+              ? intl
                 ? E.nextHintWatched
                 : "시청이 완료되었습니다"
-              : en
+              : intl
                 ? E.nextHintNotWatched
                 : "영상을 끝까지 보지 않아도 다음 단계로 진행할 수 있어요"}
           </span>

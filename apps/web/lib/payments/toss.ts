@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { alimtalkLabels, isClosedDay, isSlotInPast, TIMES } from "@/lib/booking";
 import { sendReservationNotificationEmail } from "@/lib/notifications/email";
 import { sendReservationConfirmedAlimtalk, sendAdminReservationAlert } from "@/lib/notifications/alimtalk";
-import { EN_DEPOSIT_USD } from "@/lib/i18n/patient";
+import { FOREIGN_DEPOSIT_USD, LANG_NAME_KO, foreignText, isForeign, parseLang, type Lang } from "@/lib/i18n/patient";
 
 const SLOT_DURATION_MIN = 90;
 const PAYMENT_HOLD_MIN = 10;
@@ -14,8 +14,8 @@ export type PendingReservationInput = {
   phone: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
-  /** 영어(해외) 예약이면 "en" — 예약금이 달러($)로 정해지고 이메일을 함께 저장한다. */
-  lang?: "ko" | "en";
+  /** 해외 예약이면 "en" "zh" "ru" — 예약금이 달러($)로 정해지고 이메일을 함께 저장한다. */
+  lang?: Lang;
   email?: string;
 };
 
@@ -30,7 +30,8 @@ export type PendingReservationResult =
  */
 export async function createPendingReservation(input: PendingReservationInput): Promise<PendingReservationResult> {
   const { name, phone, date, time } = input;
-  const lang = input.lang === "en" ? "en" : "ko";
+  const lang = parseLang(input.lang);
+  const intl = isForeign(lang);
   const email = (input.email ?? "").trim();
 
   const startAt = new Date(`${date}T${time}:00+09:00`);
@@ -91,7 +92,7 @@ export async function createPendingReservation(input: PendingReservationInput): 
   // email은 더 이상 입력받지 않는다 — upsert 대상에서 빼서 기존 환자의 이메일 기록은 그대로 둔다.
   const { data: patient, error: patientErr } = await supabase
     .from("patients")
-    .upsert(lang === "en" && email ? { name, phone, email } : { name, phone }, { onConflict: "phone" })
+    .upsert(intl && email ? { name, phone, email } : { name, phone }, { onConflict: "phone" })
     .select("id")
     .single();
   if (patientErr || !patient) {
@@ -165,9 +166,9 @@ export async function createPendingReservation(input: PendingReservationInput): 
   return {
     ok: true,
     orderId: reservation.id,
-    amount: lang === "en" ? EN_DEPOSIT_USD : (procedure.deposit_amount ?? DEPOSIT_AMOUNT),
-    currency: lang === "en" ? ("USD" as const) : ("KRW" as const),
-    orderName: lang === "en" ? "Face Lift Consultation Deposit" : "Face Lift 상담 예약금",
+    amount: intl ? FOREIGN_DEPOSIT_USD : (procedure.deposit_amount ?? DEPOSIT_AMOUNT),
+    currency: intl ? ("USD" as const) : ("KRW" as const),
+    orderName: intl ? "Face Lift Consultation Deposit" : "Face Lift 상담 예약금",
     customerName: name,
   };
 }
@@ -215,7 +216,7 @@ export async function expireStaleHeldReservations(): Promise<{ expired: number }
 export type ConfirmResult =
   | {
       ok: true;
-      reservation: { name: string; phone: string; email: string | null; when: string; lang: "ko" | "en" };
+      reservation: { name: string; phone: string; email: string | null; when: string; lang: Lang };
     }
   | { ok: false; error: string };
 
@@ -233,9 +234,10 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     .maybeSingle();
 
   if (!reservation) return { ok: false, error: "예약 정보를 찾을 수 없습니다." };
-  const isEn = (reservation as { lang?: string }).lang === "en";
-  // 영어 예약금은 달러($)로 정해져 있다 — 금액이 다르면 승인하지 않는다.
-  if (isEn && Number(params.amount) !== EN_DEPOSIT_USD) return { ok: false, error: "Invalid payment amount." };
+  const resLang = parseLang((reservation as { lang?: string }).lang);
+  const isIntl = isForeign(resLang);
+  // 해외 예약금은 달러($)로 정해져 있다 — 금액이 다르면 승인하지 않는다.
+  if (isIntl && Number(params.amount) !== FOREIGN_DEPOSIT_USD) return { ok: false, error: "Invalid payment amount." };
   // 알림(이메일·알림톡)은 '방금 새로 확정된' 경우에만 보낸다 — 아래에서 이 요청이
   // 실제로 결제를 승인한 최초 호출인지 표시해둔다. 그렇지 않으면 성공 페이지를
   // 새로고침하거나 토스 콜백이 중복으로 와도 매번 알림톡이 다시 나간다.
@@ -278,7 +280,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
         reservation_id: reservation.id,
         type: "deposit",
         amount: params.amount,
-        currency: isEn ? "USD" : "KRW",
+        currency: isIntl ? "USD" : "KRW",
         pg_provider: "toss",
         pg_transaction_id: payment.paymentKey ?? params.paymentKey,
         status: "paid",
@@ -300,7 +302,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     | null;
   const patientObj = Array.isArray(patient) ? patient[0] : patient;
 
-  const whenLabel = startAt ? (isEn ? formatWhenEnKST(startAt) : formatWhenKST(startAt)) : "-";
+  const whenLabel = startAt ? (isIntl ? formatWhenIntlKST(startAt, resLang) : formatWhenKST(startAt)) : "-";
 
   // 관리자 알림 이메일 · 환자 알림톡 — 이번 호출로 '방금 새로 확정된' 경우에만 보낸다.
   // (성공 페이지 새로고침, 토스 콜백 중복 등으로 confirmTossPayment가 다시 호출돼도
@@ -314,14 +316,14 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     // (관리자 화면의 알림 벨은 /admin에 로그인해서 보고 있을 때만 울린다).
     await sendReservationNotificationEmail({
       name: patientObj.name,
-      phone: isEn ? `${patientObj.phone ?? "-"} · ${patientObj.email ?? "-"} (English / $${EN_DEPOSIT_USD})` : (patientObj.phone ?? "-"),
+      phone: isIntl ? `${patientObj.phone ?? "-"} · ${patientObj.email ?? "-"} (${LANG_NAME_KO[resLang]} / $${FOREIGN_DEPOSIT_USD})` : (patientObj.phone ?? "-"),
       date: dateLabel,
       time: timeLabel,
     });
 
-    // 해외(영어) 예약은 한국 휴대폰 번호가 아니라 카카오 알림톡을 보낼 수 없다. 화면 안내와 관리자 알림으로 처리한다.
-    const alimtalkResult = isEn
-      ? { ok: false as const, error: "영어 예약 — 알림톡 대상 아님" }
+    // 해외 예약은 한국 휴대폰 번호가 아니라 카카오 알림톡을 보낼 수 없다. 화면 안내와 관리자 알림으로 처리한다.
+    const alimtalkResult = isIntl
+      ? { ok: false as const, error: "해외 예약 — 알림톡 대상 아님" }
       : patientObj.phone
       ? await sendReservationConfirmedAlimtalk({
           phone: patientObj.phone,
@@ -341,14 +343,14 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
       status: alimtalkResult.ok ? "sent" : "failed",
       sent_at: alimtalkResult.ok ? new Date().toISOString() : null,
     });
-    if (!alimtalkResult.ok && !isEn) {
+    if (!alimtalkResult.ok && !isIntl) {
       console.error("알림톡 발송 실패:", alimtalkResult.error);
     }
 
     // 관리자 화면에서 확인 누를 때까지 계속 울리는 알림 — 새 예약 확정을 놓치지 않도록.
     await supabase.from("admin_alerts").insert({
       reservation_id: reservation.id,
-      message: `${patientObj.name}님 예약 확정${isEn ? " (영어·$" + EN_DEPOSIT_USD + ")" : ""} · ${dateLabel} ${timeLabel}`,
+      message: `${patientObj.name}님 예약 확정${isIntl ? ` (${LANG_NAME_KO[resLang]}·$${FOREIGN_DEPOSIT_USD})` : ""} · ${dateLabel} ${timeLabel}`,
     });
 
     const adminAlimtalkResult = await sendAdminReservationAlert({ date: dateLabel, time: timeLabel });
@@ -364,19 +366,17 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
       phone: patientObj?.phone ?? "-",
       email: patientObj?.email ?? null,
       when: whenLabel,
-      lang: isEn ? ("en" as const) : ("ko" as const),
+      lang: resLang,
     },
   };
 }
 
-/** 영어 예약 완료 화면용: "Tue, Nov 17 · 2:30 PM (KST)" */
-function formatWhenEnKST(iso: string) {
+/** 해외 예약 완료 화면용 — 예약 캘린더와 같은 문구 사전으로 만든다 (영어 예: "Tue, Nov 17 · 2:30 PM (KST)") */
+function formatWhenIntlKST(iso: string, lang: Lang) {
   const d = new Date(new Date(iso).getTime() + 9 * 60 * 60 * 1000);
-  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()];
-  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
-  const h = d.getUTCHours();
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${weekday}, ${month} ${d.getUTCDate()} · ${((h + 11) % 12) + 1}:${mm} ${h >= 12 ? "PM" : "AM"} (KST)`;
+  const S = foreignText(lang).schedule;
+  const time = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return S.when(d.getUTCMonth(), d.getUTCDate(), S.weekdayShort[d.getUTCDay()], time);
 }
 
 function formatWhenKST(iso: string) {

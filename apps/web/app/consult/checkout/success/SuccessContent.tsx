@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { confirmTossPayment } from "@/lib/payments/toss";
-import { ENG, localePath, type Lang } from "@/lib/i18n/patient";
+import { foreignText, isForeign, localePath, type Lang } from "@/lib/i18n/patient";
 
 export default async function SuccessContent({
   searchParams,
@@ -9,12 +9,12 @@ export default async function SuccessContent({
   searchParams: Promise<{ paymentKey?: string; orderId?: string; amount?: string }>;
   lang?: Lang;
 }) {
-  const en = lang === "en";
-  const E = ENG.success;
+  const intl = isForeign(lang);
+  const E = foreignText(lang).success;
   const { paymentKey, orderId, amount } = await searchParams;
 
   if (!paymentKey || !orderId || !amount) {
-    return <ErrorCard message={en ? E.errInvalid : "결제 정보가 올바르지 않습니다."} lang={lang} />;
+    return <ErrorCard message={intl ? E.errInvalid : "결제 정보가 올바르지 않습니다."} lang={lang} />;
   }
 
   const result = await confirmTossPayment({ paymentKey, orderId, amount: Number(amount) });
@@ -34,25 +34,25 @@ export default async function SuccessContent({
               ✓
             </div>
             <h1 className="mb-2 font-[family-name:var(--font-display)] text-[1.5rem] font-bold">
-              {en ? E.title : "예약이 확정되었습니다"}
+              {intl ? E.title : "예약이 확정되었습니다"}
             </h1>
             <p className="mb-[22px] text-[1rem] leading-[1.6] text-[var(--ink-soft)]">
-              {en ? E.lead : "예약일에 방문하시면 박동만 원장님과 상담해요."}
+              {intl ? E.lead : "예약일에 방문하시면 박동만 원장님과 상담해요."}
             </p>
 
             <div className="mb-[18px] flex flex-col gap-1.5 rounded-[10px] border border-[var(--line)] p-4 text-left text-[0.98rem] text-[var(--ink-soft)]">
               <div>
-                <b className="font-semibold text-[var(--ink)]">{en ? E.name : "이름"}</b> · {reservation.name}
+                <b className="font-semibold text-[var(--ink)]">{intl ? E.name : "이름"}</b> · {reservation.name}
               </div>
               <div>
-                <b className="font-semibold text-[var(--ink)]">{en ? E.phone : "전화번호"}</b> · {reservation.phone}
+                <b className="font-semibold text-[var(--ink)]">{intl ? E.phone : "전화번호"}</b> · {reservation.phone}
               </div>
               <div>
-                <b className="font-semibold text-[var(--ink)]">{en ? E.when : "일시"}</b> · {reservation.when} · Face Lift
+                <b className="font-semibold text-[var(--ink)]">{intl ? E.when : "일시"}</b> · {reservation.when} · Face Lift
               </div>
             </div>
 
-            {en ? (
+            {intl ? (
               <>
                 {reservation.email && (
                   <div className="mb-2 text-left text-[0.9rem] text-[var(--ink-soft)]">
@@ -81,7 +81,7 @@ export default async function SuccessContent({
             )}
 
             <Link href={localePath(lang, "/consult/schedule")} className="text-[0.98rem] text-[var(--accent-ink)] underline underline-offset-2">
-              {en ? E.another : "다른 예약 남기기"}
+              {intl ? E.another : "다른 예약 남기기"}
             </Link>
           </div>
         </div>
@@ -91,19 +91,19 @@ export default async function SuccessContent({
 }
 
 function ErrorCard({ message, lang }: { message: string; lang: Lang }) {
-  const en = lang === "en";
-  const E = ENG.success;
+  const intl = isForeign(lang);
+  const E = foreignText(lang).success;
   return (
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
       <div className="flex justify-center px-5 py-14">
         <div className="w-full max-w-[440px] rounded-[18px] border border-[var(--line)] bg-[var(--card-bg)] p-8 text-center shadow-[0_24px_60px_-32px_rgba(42,31,34,0.35)]">
-          <h1 className="mb-2 font-[family-name:var(--font-display)] text-[1.3rem] font-bold">{en ? E.errTitle : "결제 확인에 실패했습니다"}</h1>
+          <h1 className="mb-2 font-[family-name:var(--font-display)] text-[1.3rem] font-bold">{intl ? E.errTitle : "결제 확인에 실패했습니다"}</h1>
           <p className="mb-6 text-[1rem] leading-[1.6] text-[var(--ink-soft)]">{message}</p>
           <Link
             href={localePath(lang, "/consult/schedule")}
             className="inline-block rounded-[10px] bg-[var(--accent)] px-6 py-3 text-[1rem] font-bold text-white"
           >
-            {en ? E.errRetry : "다시 예약하기"}
+            {intl ? E.errRetry : "다시 예약하기"}
           </Link>
         </div>
       </div>

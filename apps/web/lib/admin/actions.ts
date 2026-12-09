@@ -15,6 +15,7 @@ import {
 import { kstInstant, kstMidnightInstant, kstDateTimeKey, isClosedDay, isSlotInPast, TIMES, alimtalkLabels } from "@/lib/booking";
 import { sendReservationConfirmedAlimtalk, sendRescheduledAlimtalk } from "@/lib/notifications/alimtalk";
 import { expireStaleHeldReservations } from "@/lib/payments/toss";
+import type { Lang } from "@/lib/i18n/patient";
 
 const SLOT_DURATION_MIN = 90;
 // 현재 단일 시술 · 단일 원장 체계이므로 seed.sql의 고정 id를 그대로 사용한다.
@@ -1013,7 +1014,7 @@ export async function updateProcedureSettings(input: { id: string; name: string;
 }
 
 /** 언어별 안내 영상. 한국어(ko) 화면과 영어(en) 화면이 서로 다른 영상을 쓴다. */
-export async function getActiveVideo(lang: "ko" | "en" | "zh" | "ru" = "ko") {
+export async function getActiveVideo(lang: Lang = "ko") {
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("procedure_videos")

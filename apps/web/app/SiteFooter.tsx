@@ -1,29 +1,38 @@
 import Link from "next/link";
 import { BUSINESS } from "@/lib/business";
-import { SITE_EN, type Lang } from "@/lib/i18n/patient";
+import { foreignText, isForeign, localePath, type Lang } from "@/lib/i18n/patient";
 
 export function SiteFooter({ lang = "ko" }: { lang?: Lang }) {
-  if (lang === "en") {
+  if (isForeign(lang)) {
+    const site = foreignText(lang).site;
     return (
       <footer className="border-t border-[var(--line)] bg-[var(--page-bg)] px-5 py-7 text-[0.7rem] leading-[1.75] text-[var(--ink-soft)]">
         <div className="mx-auto max-w-[460px]">
-          <div className="mb-1 font-semibold text-[var(--ink)]">{SITE_EN.name}</div>
-          <div>CEO {SITE_EN.ceo} · Business reg. no. {BUSINESS.bizNo}</div>
-          <div>{SITE_EN.address}</div>
-          <div>Website: {SITE_EN.website}</div>
-          <div>Tel {SITE_EN.phone}</div>
+          <div className="mb-1 font-semibold text-[var(--ink)]">{site.name}</div>
           <div>
-            Privacy officer {BUSINESS.privacyOfficer.name} ({BUSINESS.privacyOfficer.email})
+            {site.ceoLabel} {site.ceo} · {site.bizNoLabel} {BUSINESS.bizNo}
+          </div>
+          <div>{site.address}</div>
+          {site.website && (
+            <div>
+              {site.websiteLabel}: {site.website}
+            </div>
+          )}
+          <div>
+            {site.telLabel} {site.phone}
+          </div>
+          <div>
+            {site.officerLabel} {BUSINESS.privacyOfficer.name} ({BUSINESS.privacyOfficer.email})
           </div>
           <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 font-medium text-[var(--ink)]">
-            <Link href="/en/terms" className="underline underline-offset-2">
-              {SITE_EN.terms}
+            <Link href={localePath(lang, "/terms")} className="underline underline-offset-2">
+              {site.terms}
             </Link>
-            <Link href="/en/privacy" className="underline underline-offset-2">
-              {SITE_EN.privacy}
+            <Link href={localePath(lang, "/privacy")} className="underline underline-offset-2">
+              {site.privacy}
             </Link>
-            <Link href="/en/refund" className="underline underline-offset-2">
-              {SITE_EN.refund}
+            <Link href={localePath(lang, "/refund")} className="underline underline-offset-2">
+              {site.refund}
             </Link>
           </div>
         </div>

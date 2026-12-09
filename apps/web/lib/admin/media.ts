@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Lang } from "@/lib/i18n/patient";
 
 const BUCKET = "procedure-media";
 const MAX_SIZE = 50 * 1024 * 1024; // 50MB — Supabase 프로젝트 플랜(Free)의 파일 용량 한도. 버킷 설정으로도 못 올림.
@@ -105,7 +106,7 @@ export async function removeStepMedia(stepId: string) {
 }
 
 /** 브라우저에서 메인 안내 영상 업로드를 마친 뒤, 실제 공개 URL을 계산해 저장한다. */
-export async function finalizeMainVideo(path: string, fileName: string, lang: "ko" | "en" | "zh" | "ru" = "ko") {
+export async function finalizeMainVideo(path: string, fileName: string, lang: Lang = "ko") {
   const supabase = createAdminClient();
   const { data: video } = await supabase
     .from("procedure_videos")

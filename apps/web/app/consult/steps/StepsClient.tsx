@@ -4,14 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ProcedureStep } from "@/lib/admin/media";
 import { useFunnelTrack } from "@/lib/funnel/useFunnelTrack";
-import { ENG, SITE_EN, localePath, type Lang } from "@/lib/i18n/patient";
+import { foreignText, isForeign, localePath, type Lang } from "@/lib/i18n/patient";
 
 export default function StepsClient({ steps, lang = "ko" }: { steps: ProcedureStep[]; lang?: Lang }) {
   useFunnelTrack("steps");
-  const en = lang === "en";
-  const E = ENG.steps;
+  const intl = isForeign(lang);
+  const T = foreignText(lang);
+  const E = T.steps;
   // 영어 화면은 한국어 제목을 영어로 바꿔 보여준다 (등록된 단계 제목 기준)
-  const tr = (title: string) => (en ? (E.captions[title] ?? title) : title);
+  const tr = (title: string) => (intl ? (E.captions[title] ?? title) : title);
   const router = useRouter();
   const [index, setIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -37,13 +38,13 @@ export default function StepsClient({ steps, lang = "ko" }: { steps: ProcedureSt
     return (
       <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
         <div className="mx-auto max-w-[640px] px-5 py-12 pb-16 text-center">
-          <p className="mb-6 text-[0.88rem] text-[var(--ink-soft)]">{en ? E.empty : "등록된 진행 과정이 없습니다."}</p>
+          <p className="mb-6 text-[0.88rem] text-[var(--ink-soft)]">{intl ? E.empty : "등록된 진행 과정이 없습니다."}</p>
           <button
             type="button"
             onClick={() => router.push(localePath(lang, "/consult/schedule"))}
             className="rounded-[10px] bg-[var(--accent)] px-6 py-3.5 text-[0.92rem] font-bold text-white"
           >
-            {en ? E.book : "상담 예약하기"}
+            {intl ? E.book : "상담 예약하기"}
           </button>
         </div>
       </div>
@@ -73,12 +74,12 @@ export default function StepsClient({ steps, lang = "ko" }: { steps: ProcedureSt
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
       <div className="mx-auto max-w-[640px] px-5 py-12 pb-16">
         <div className="mb-7">
-          <div className={`mb-2.5 font-bold text-[var(--accent-ink)] uppercase ${en ? "whitespace-nowrap text-[0.68rem] tracking-[0.05em]" : "text-xs tracking-[0.14em]"}`}>
-            {en ? SITE_EN.eyebrow : "Face Lift 전문 · 박동만 원장"}
+          <div className={`mb-2.5 font-bold text-[var(--accent-ink)] uppercase ${intl ? "whitespace-nowrap text-[0.68rem] tracking-[0.05em]" : "text-xs tracking-[0.14em]"}`}>
+            {intl ? T.site.eyebrow : "Face Lift 전문 · 박동만 원장"}
           </div>
-          <h1 className="mb-2.5 font-[family-name:var(--font-display)] text-[1.7rem] font-bold">{en ? E.title : "진행 과정"}</h1>
+          <h1 className="mb-2.5 font-[family-name:var(--font-display)] text-[1.7rem] font-bold">{intl ? E.title : "진행 과정"}</h1>
           <p className="text-sm leading-[1.65] text-[var(--ink-soft)]">
-            {en ? E.lead : "Face Lift(안면거상술)가 어떤 순서로 진행되는지 한 단계씩 확인해보세요."}
+            {intl ? E.lead : "Face Lift(안면거상술)가 어떤 순서로 진행되는지 한 단계씩 확인해보세요."}
           </p>
         </div>
 
@@ -144,7 +145,9 @@ export default function StepsClient({ steps, lang = "ko" }: { steps: ProcedureSt
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={step.media_url} alt={tr(step.title)} className="mb-4 w-full rounded-lg object-cover" />
               )}
-              <p className="text-[0.9rem] leading-[1.7] text-[var(--ink-soft)]">{step.description}</p>
+              <p className="text-[0.9rem] leading-[1.7] text-[var(--ink-soft)]">
+                {intl ? (E.descriptions[step.description] ?? step.description) : step.description}
+              </p>
             </>
           )}
         </div>
@@ -158,7 +161,7 @@ export default function StepsClient({ steps, lang = "ko" }: { steps: ProcedureSt
             disabled={isFirst}
             className="flex-1 rounded-[10px] border border-[var(--line)] py-3.5 text-center text-[0.92rem] font-bold text-[var(--ink)] transition-opacity hover:bg-[var(--accent-soft)] disabled:pointer-events-none disabled:opacity-35"
           >
-            {en ? E.prev : "‹ 이전"}
+            {intl ? E.prev : "‹ 이전"}
           </button>
           )}
           <button
@@ -166,11 +169,11 @@ export default function StepsClient({ steps, lang = "ko" }: { steps: ProcedureSt
             onClick={goNext}
             className={
               isLast
-                ? `flex-[1.4] rounded-[11px] bg-[var(--accent)] px-3 py-[22px] text-center font-bold leading-none tracking-wide text-white transition-[filter] hover:brightness-[1.06] ${en ? "text-[1.35rem]" : "text-[1.7rem]"}`
+                ? `flex-[1.4] rounded-[11px] bg-[var(--accent)] px-3 py-[22px] text-center font-bold leading-none tracking-wide text-white transition-[filter] hover:brightness-[1.06] ${lang === "ru" ? "text-[1.15rem]" : intl ? "text-[1.35rem]" : "text-[1.7rem]"}`
                 : "flex-[1.4] rounded-[10px] bg-[var(--accent)] py-3.5 text-center text-[0.92rem] font-bold text-white transition-[filter] hover:brightness-[1.06]"
             }
           >
-            {isLast ? (en ? E.book : "상담예약하기") : en ? E.next : "다음 ›"}
+            {isLast ? (intl ? E.book : "상담예약하기") : intl ? E.next : "다음 ›"}
           </button>
         </div>
       </div>
