@@ -166,7 +166,7 @@ export default function ScheduleClient({ lang = "ko" }: { lang?: Lang }) {
                     key={d}
                     type="button"
                     disabled={!status.open}
-                    title={status.title ?? redDayName(new Date(y, m, d)) ?? undefined}
+                    title={intl ? undefined : (status.title ?? redDayName(new Date(y, m, d)) ?? undefined)} // 공휴일명이 한국어라 해외 언어에서는 툴팁을 끈다
                     onClick={() => status.open && openTimeView(d)}
                     className={`relative flex aspect-square flex-col items-center justify-center gap-[3px] rounded-lg font-[family-name:var(--font-body)] text-[0.9rem] font-bold ${
                       new Date(y, m, d) < TODAY

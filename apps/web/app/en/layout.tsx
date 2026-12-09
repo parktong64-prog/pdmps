@@ -16,6 +16,13 @@ export const metadata: Metadata = {
     locale: "en_US",
     type: "website",
   },
+  // 루트 레이아웃의 한국어 twitter 메타가 /en 으로 상속되지 않도록 영어로 덮어쓴다.
+  twitter: {
+    card: "summary_large_image",
+    title: "Facelift Consultation Booking | PDM Plastic Surgery (Seoul)",
+    description: "Watch the guide video and book a facelift consultation with Dr. Park Dong-man.",
+    images: ["/og-image.jpg"],
+  },
 };
 
 export default function EnLayout({ children }: { children: React.ReactNode }) {

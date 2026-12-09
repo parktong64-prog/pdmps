@@ -15,6 +15,13 @@ export const metadata: Metadata = {
     locale: "zh_CN",
     type: "website",
   },
+  // 루트 레이아웃의 한국어 twitter 메타가 /zh 로 상속되지 않도록 중국어로 덮어쓴다.
+  twitter: {
+    card: "summary_large_image",
+    title: "面部提升面诊预约 | PDM 朴东万整形外科（首尔）",
+    description: "观看手术介绍视频，预约朴东万院长的面部提升面诊。",
+    images: ["/og-image.jpg"],
+  },
 };
 
 export default function ZhLayout({ children }: { children: React.ReactNode }) {

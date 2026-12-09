@@ -15,6 +15,13 @@ export const metadata: Metadata = {
     locale: "ru_RU",
     type: "website",
   },
+  // 루트 레이아웃의 한국어 twitter 메타가 /ru 로 상속되지 않도록 러시아어로 덮어쓴다.
+  twitter: {
+    card: "summary_large_image",
+    title: "Запись на консультацию по подтяжке лица | Клиника PDM (Сеул)",
+    description: "Посмотрите видео об операции и запишитесь на консультацию по подтяжке лица к доктору Пак Дон Ман.",
+    images: ["/og-image.jpg"],
+  },
 };
 
 export default function RuLayout({ children }: { children: React.ReactNode }) {
