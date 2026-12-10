@@ -27,8 +27,23 @@ export function localePath(lang: Lang, path: string) {
   return path === "/" ? `/${lang}` : `/${lang}${path}`;
 }
 
-/** 해외 예약금 (달러). 원화 예약금은 DB(procedures.deposit_amount)에서 읽는다. */
-export const FOREIGN_DEPOSIT_USD = 200;
+/** 해외 예약금 (달러, 언어별). 원화 예약금은 DB(procedures.deposit_amount)에서 읽는다. */
+const FOREIGN_DEPOSIT_USD_BY_LANG: Record<ForeignLang, number> = { en: 200, zh: 200, ru: 50 };
+/** 예약금 옆에 함께 안내할 원화 금액 (안내용 — 실제 결제는 달러로 한다) */
+const FOREIGN_DEPOSIT_KRW_BY_LANG: Partial<Record<ForeignLang, number>> = { ru: 75000 };
+
+/** 해외 예약금(달러). 실제 결제 금액과 결제 승인 검증에 쓴다. 해외가 아닌 값은 영어 기준. */
+export function foreignDepositUsd(lang: Lang): number {
+  return FOREIGN_DEPOSIT_USD_BY_LANG[isForeign(lang) ? lang : "en"];
+}
+
+/** 화면에 보일 해외 예약금. 원화 병기가 있으면 "$50 (75,000 KRW)", 없으면 "$200" (usdSuffix면 "$200 USD"). */
+export function foreignDepositLabel(lang: Lang, opts?: { usdSuffix?: boolean }): string {
+  const usd = foreignDepositUsd(lang);
+  const krw = isForeign(lang) ? FOREIGN_DEPOSIT_KRW_BY_LANG[lang] : undefined;
+  if (krw) return `$${usd} (${krw.toLocaleString("en-US")} KRW)`;
+  return opts?.usdSuffix ? `$${usd} USD` : `$${usd}`;
+}
 /** 해외 예약에서 결제가 안 될 때 안내하는 문의 이메일 */
 export const FOREIGN_HELP_EMAIL = "pspdm0308@naver.com";
 
@@ -95,7 +110,7 @@ export const ENG = {
     disclaimer:
       "This is a general description. The exact cause and the best approach are confirmed by Dr. Park in person at your consultation.",
     cta: "Book a Consultation",
-    deposit: (usd: number) => `$${usd} deposit`,
+    deposit: (amount: string) => `${amount} deposit`,
     depositSub: "booking deposit",
   },
   // 상담 안내 영상 화면

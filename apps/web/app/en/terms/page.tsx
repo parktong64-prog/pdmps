@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalShell, Section } from "../../LegalShell";
-import { SITE_EN, FOREIGN_DEPOSIT_USD } from "@/lib/i18n/patient";
+import { SITE_EN, foreignDepositUsd } from "@/lib/i18n/patient";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
@@ -34,7 +34,7 @@ export default function EnTermsPage() {
       <Section title="Article 4 (Booking and Deposit)">
         <p>
           Your booking is confirmed when you choose an available date and time in the Service and pay the booking deposit
-          (USD {FOREIGN_DEPOSIT_USD}). The deposit is paid through our payment provider (Toss Payments), and a confirmation is shown on
+          (USD {foreignDepositUsd("en")}). The deposit is paid through our payment provider (Toss Payments), and a confirmation is shown on
           screen once the payment is approved.
         </p>
       </Section>

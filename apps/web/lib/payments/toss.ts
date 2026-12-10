@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { alimtalkLabels, isClosedDay, isSlotInPast, TIMES } from "@/lib/booking";
 import { sendReservationNotificationEmail } from "@/lib/notifications/email";
 import { sendReservationConfirmedAlimtalk, sendAdminReservationAlert } from "@/lib/notifications/alimtalk";
-import { FOREIGN_DEPOSIT_USD, LANG_NAME_KO, foreignText, isForeign, parseLang, type Lang } from "@/lib/i18n/patient";
+import { foreignDepositUsd, LANG_NAME_KO, foreignText, isForeign, parseLang, type Lang } from "@/lib/i18n/patient";
 
 const SLOT_DURATION_MIN = 90;
 const PAYMENT_HOLD_MIN = 10;
@@ -166,7 +166,7 @@ export async function createPendingReservation(input: PendingReservationInput): 
   return {
     ok: true,
     orderId: reservation.id,
-    amount: intl ? FOREIGN_DEPOSIT_USD : (procedure.deposit_amount ?? DEPOSIT_AMOUNT),
+    amount: intl ? foreignDepositUsd(lang) : (procedure.deposit_amount ?? DEPOSIT_AMOUNT),
     currency: intl ? ("USD" as const) : ("KRW" as const),
     orderName: intl ? "Face Lift Consultation Deposit" : "Face Lift 상담 예약금",
     customerName: name,
@@ -237,7 +237,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
   const resLang = parseLang((reservation as { lang?: string }).lang);
   const isIntl = isForeign(resLang);
   // 해외 예약금은 달러($)로 정해져 있다 — 금액이 다르면 승인하지 않는다.
-  if (isIntl && Number(params.amount) !== FOREIGN_DEPOSIT_USD) return { ok: false, error: "Invalid payment amount." };
+  if (isIntl && Number(params.amount) !== foreignDepositUsd(resLang)) return { ok: false, error: "Invalid payment amount." };
   // 알림(이메일·알림톡)은 '방금 새로 확정된' 경우에만 보낸다 — 아래에서 이 요청이
   // 실제로 결제를 승인한 최초 호출인지 표시해둔다. 그렇지 않으면 성공 페이지를
   // 새로고침하거나 토스 콜백이 중복으로 와도 매번 알림톡이 다시 나간다.
@@ -316,7 +316,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     // (관리자 화면의 알림 벨은 /admin에 로그인해서 보고 있을 때만 울린다).
     await sendReservationNotificationEmail({
       name: patientObj.name,
-      phone: isIntl ? `${patientObj.phone ?? "-"} · ${patientObj.email ?? "-"} (${LANG_NAME_KO[resLang]} / $${FOREIGN_DEPOSIT_USD})` : (patientObj.phone ?? "-"),
+      phone: isIntl ? `${patientObj.phone ?? "-"} · ${patientObj.email ?? "-"} (${LANG_NAME_KO[resLang]} / $${foreignDepositUsd(resLang)})` : (patientObj.phone ?? "-"),
       date: dateLabel,
       time: timeLabel,
     });
@@ -350,7 +350,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     // 관리자 화면에서 확인 누를 때까지 계속 울리는 알림 — 새 예약 확정을 놓치지 않도록.
     await supabase.from("admin_alerts").insert({
       reservation_id: reservation.id,
-      message: `${patientObj.name}님 예약 확정${isIntl ? ` (${LANG_NAME_KO[resLang]}·$${FOREIGN_DEPOSIT_USD})` : ""} · ${dateLabel} ${timeLabel}`,
+      message: `${patientObj.name}님 예약 확정${isIntl ? ` (${LANG_NAME_KO[resLang]}·$${foreignDepositUsd(resLang)})` : ""} · ${dateLabel} ${timeLabel}`,
     });
 
     const adminAlimtalkResult = await sendAdminReservationAlert({ date: dateLabel, time: timeLabel });

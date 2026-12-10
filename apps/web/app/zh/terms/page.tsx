@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalShell, Section } from "../../LegalShell";
 import { ZH } from "@/lib/i18n/patient.zh";
-import { FOREIGN_DEPOSIT_USD } from "@/lib/i18n/patient";
+import { foreignDepositUsd } from "@/lib/i18n/patient";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
@@ -31,7 +31,7 @@ export default function ZhTermsPage() {
       </Section>
       <Section title="第4条（预约与预约金）">
         <p>
-          在服务中选择可预约的日期和时间并支付预约金（USD {FOREIGN_DEPOSIT_USD}）后，预约即告确定。预约金通过支付服务商（Toss Payments）支付，付款获批后，屏幕上将显示确认信息。
+          在服务中选择可预约的日期和时间并支付预约金（USD {foreignDepositUsd("zh")}）后，预约即告确定。预约金通过支付服务商（Toss Payments）支付，付款获批后，屏幕上将显示确认信息。
         </p>
       </Section>
       <Section title="第5条（取消与退款）">

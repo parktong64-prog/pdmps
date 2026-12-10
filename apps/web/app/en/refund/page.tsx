@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { LegalShell, Section } from "../../LegalShell";
-import { SITE_EN, FOREIGN_DEPOSIT_USD } from "@/lib/i18n/patient";
+import { SITE_EN, foreignDepositUsd } from "@/lib/i18n/patient";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export default function EnRefundPage() {
     <LegalShell title="Refund Policy" lang="en">
       <Section title="1. Booking deposit">
         <p>
-          A booking deposit of USD {FOREIGN_DEPOSIT_USD} is paid when you book a Face Lift consultation. Your booking is
+          A booking deposit of USD {foreignDepositUsd("en")} is paid when you book a Face Lift consultation. Your booking is
           confirmed once the payment is approved.
         </p>
       </Section>

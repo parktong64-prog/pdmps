@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LegalShell, Section } from "../../LegalShell";
 import { ZH } from "@/lib/i18n/patient.zh";
-import { FOREIGN_DEPOSIT_USD } from "@/lib/i18n/patient";
+import { foreignDepositUsd } from "@/lib/i18n/patient";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
@@ -14,7 +14,7 @@ export default function ZhRefundPage() {
   return (
     <LegalShell title="退款政策" lang="zh">
       <Section title="1. 预约金">
-        <p>预约 Face Lift 面诊时，需支付 USD {FOREIGN_DEPOSIT_USD} 的预约金。付款获批后，预约即告确定。</p>
+        <p>预约 Face Lift 面诊时，需支付 USD {foreignDepositUsd("zh")} 的预约金。付款获批后，预约即告确定。</p>
       </Section>
       <Section title="2. 不予退还">
         <p>

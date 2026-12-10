@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { loadTossPayments } from "@tosspayments/payment-sdk";
-import { foreignText, isForeign, localePath, FOREIGN_DEPOSIT_USD, FOREIGN_HELP_EMAIL, type Lang } from "@/lib/i18n/patient";
+import { foreignText, isForeign, localePath, foreignDepositLabel, foreignDepositUsd, FOREIGN_HELP_EMAIL, type Lang } from "@/lib/i18n/patient";
 
 type FieldErrors = { name?: string; email?: string; phone?: string; consent?: string };
 type Step = "form" | "payment";
@@ -292,7 +292,7 @@ function CheckoutForm({ lang }: { lang: Lang }) {
                 </div>
                 <div className="mt-1.5 flex items-baseline justify-between border-t border-dashed border-[var(--line)] pt-3">
                   <span className="text-[0.84rem] text-[var(--ink-soft)]">{intl ? E.rowDeposit : "예약금"}</span>
-                  <span className="text-[1.2rem] font-bold">{intl ? `$${FOREIGN_DEPOSIT_USD} USD` : "50,000원"}</span>
+                  <span className="text-[1.2rem] font-bold">{intl ? foreignDepositLabel(lang, { usdSuffix: true }) : "50,000원"}</span>
                 </div>
                 <div className="mt-3 rounded-[9px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.74rem] leading-[1.55] text-[var(--danger)]">
                   {intl ? E.depositNote : "예약금은 취소·변경·노쇼 등 사유와 관계없이 환불되지 않습니다."}{" "}
@@ -315,7 +315,7 @@ function CheckoutForm({ lang }: { lang: Lang }) {
                 onClick={handlePay}
                 className="mt-[18px] block w-full rounded-[11px] bg-[var(--accent)] px-2 whitespace-nowrap py-[22px] text-center text-[clamp(1.1rem,calc((100vw_-_110px)/10.5),1.84rem)] font-bold leading-tight tracking-tight text-white transition-[filter,opacity] hover:brightness-[1.06] disabled:pointer-events-none disabled:opacity-60"
               >
-                {paying ? (intl ? E.paying : "결제창 여는 중…") : intl ? E.payButton(FOREIGN_DEPOSIT_USD) : "50,000원 결제하기"}
+                {paying ? (intl ? E.paying : "결제창 여는 중…") : intl ? E.payButton(foreignDepositUsd(lang)) : "50,000원 결제하기"}
               </button>
             </>
           )}

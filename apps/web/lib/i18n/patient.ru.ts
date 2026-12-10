@@ -42,7 +42,7 @@ export const RU: ForeignText = {
     disclaimer:
       "Это общее описание. Точную причину и подходящий метод доктор Пак определит лично на консультации.",
     cta: "Записаться на консультацию",
-    deposit: (usd: number) => `Депозит $${usd}`,
+    deposit: (amount: string) => `Депозит ${amount}`,
     depositSub: "за запись",
   },
   consult: {

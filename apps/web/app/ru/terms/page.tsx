@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalShell, Section } from "../../LegalShell";
 import { RU } from "@/lib/i18n/patient.ru";
-import { FOREIGN_DEPOSIT_USD } from "@/lib/i18n/patient";
+import { foreignDepositLabel } from "@/lib/i18n/patient";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
@@ -34,8 +34,8 @@ export default function RuTermsPage() {
       </Section>
       <Section title="Статья 4 (Запись и депозит)">
         <p>
-          Запись подтверждается, когда вы выбираете свободные дату и время в Сервисе и вносите депозит (USD{" "}
-          {FOREIGN_DEPOSIT_USD}). Депозит оплачивается через платёжного провайдера (Toss Payments); после одобрения платежа
+          Запись подтверждается, когда вы выбираете свободные дату и время в Сервисе и вносите депозит (
+          {foreignDepositLabel("ru")}). Депозит оплачивается через платёжного провайдера (Toss Payments); после одобрения платежа
           на экране отображается подтверждение.
         </p>
       </Section>

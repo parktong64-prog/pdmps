@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useFunnelTrack } from "@/lib/funnel/useFunnelTrack";
-import { TEXT_KO, foreignText, isForeign, localePath, FOREIGN_DEPOSIT_USD, type Lang } from "@/lib/i18n/patient";
+import { TEXT_KO, foreignText, isForeign, localePath, foreignDepositLabel, type Lang } from "@/lib/i18n/patient";
 
 export default function HomeClient({ basePrice, lang = "ko" }: { basePrice: number; lang?: Lang }) {
   useFunnelTrack("home");
@@ -43,7 +43,7 @@ export default function HomeClient({ basePrice, lang = "ko" }: { basePrice: numb
           <div>
             <div className="text-sm font-bold">{t.homeProductName}</div>
             <div className="mt-1 font-[family-name:var(--font-mono-kr)] text-[0.86rem] font-semibold text-[var(--accent-ink)]">
-              {intl ? H.deposit(FOREIGN_DEPOSIT_USD) : `₩${basePrice.toLocaleString()}`}
+              {intl ? H.deposit(foreignDepositLabel(lang)) : `₩${basePrice.toLocaleString()}`}
               <span className="ml-1 font-[family-name:var(--font-body)] text-[0.68rem] font-medium text-[var(--ink-soft)]">
                 {intl ? H.depositSub : t.homeVat}
               </span>

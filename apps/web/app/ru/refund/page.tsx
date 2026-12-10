@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LegalShell, Section } from "../../LegalShell";
 import { RU } from "@/lib/i18n/patient.ru";
-import { FOREIGN_DEPOSIT_USD } from "@/lib/i18n/patient";
+import { foreignDepositLabel } from "@/lib/i18n/patient";
 import { BUSINESS } from "@/lib/business";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function RuRefundPage() {
     <LegalShell title="Правила возврата" lang="ru">
       <Section title="1. Депозит за запись">
         <p>
-          При записи на консультацию по Face Lift вносится депозит в размере USD {FOREIGN_DEPOSIT_USD}. Запись
+          При записи на консультацию по Face Lift вносится депозит в размере {foreignDepositLabel("ru")}. Запись
           подтверждается после одобрения платежа.
         </p>
       </Section>
