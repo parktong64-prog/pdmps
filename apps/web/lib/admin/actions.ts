@@ -893,18 +893,37 @@ export type PaymentRow = {
 
 export type PaymentStats = { totalRevenue: number; totalCount: number; refundedSum: number; successRate: number };
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export async function getPayments(options?: {
   includeArchived?: boolean;
+  /** 조회 기간 시작일 (KST, YYYY-MM-DD, 포함). from/to 중 하나라도 있으면 기간 조회로 본다. */
+  from?: string;
+  /** 조회 기간 마지막 날 (KST, YYYY-MM-DD, 포함) */
+  to?: string;
 }): Promise<{ rows: PaymentRow[]; revenue: { d: string; v: number }[]; stats: PaymentStats }> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase
+  const { data: allData, error } = await supabase
     .from("payments")
     .select(
       "id, type, amount, currency, status, pg_provider, paid_at, created_at, refundable, reservations(patients(name), reservation_slots(start_at))",
     )
     .order("created_at", { ascending: false });
 
-  if (error || !data) return { rows: [], revenue: [], stats: { totalRevenue: 0, totalCount: 0, refundedSum: 0, successRate: 0 } };
+  if (error || !allData) return { rows: [], revenue: [], stats: { totalRevenue: 0, totalCount: 0, refundedSum: 0, successRate: 0 } };
+
+  // 기간 조회: 결제일(결제 승인 시각, 없으면 생성 시각)이 KST 기준 from~to 날짜에 드는 결제만 본다.
+  // 기간을 정하면 그 기간의 내역을 빠짐없이 봐야 하므로 보관 여부와 상관없이 목록에 모두 보여주고,
+  // 상단 지표도 그 기간 기준으로 계산한다. 최근 7일 매출 추이 그래프는 기간과 상관없이 그대로 둔다.
+  const from = options?.from && DATE_ONLY_RE.test(options.from) ? new Date(`${options.from}T00:00:00+09:00`).getTime() : null;
+  const to = options?.to && DATE_ONLY_RE.test(options.to) ? new Date(`${options.to}T00:00:00+09:00`).getTime() + 24 * 60 * 60 * 1000 : null;
+  const ranged = from !== null || to !== null;
+  const data = ranged
+    ? allData.filter((p) => {
+        const at = new Date((p.paid_at ?? p.created_at) as string).getTime();
+        return (from === null || at >= from) && (to === null || at < to);
+      })
+    : allData;
 
   const STATUS_LABEL: Record<string, string> = {
     pending: "대기",
@@ -928,6 +947,7 @@ export async function getPayments(options?: {
       const slot = reservation?.reservation_slots;
       const startAt = (Array.isArray(slot) ? slot[0] : slot)?.start_at;
       const archived = !!startAt && new Date(startAt).getTime() < cutoff;
+      if (ranged) return true;
       return options?.includeArchived ? archived : !archived;
     })
     .map((p) => {
@@ -958,7 +978,7 @@ export async function getPayments(options?: {
   for (let i = 6; i >= 0; i--) {
     const dayStart = startOfTodayKST(new Date(now.getTime() - i * 24 * 60 * 60 * 1000));
     const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-    const sum = (data ?? [])
+    const sum = allData
       .filter((p) => p.status === "paid" && p.currency !== "USD" && p.paid_at && new Date(p.paid_at) >= dayStart && new Date(p.paid_at) < dayEnd)
       .reduce((acc, p) => acc + (p.amount as number), 0);
     const kst = new Date(dayStart.getTime() + 9 * 60 * 60 * 1000);
@@ -967,6 +987,7 @@ export async function getPayments(options?: {
 
   // 상단 요약 지표(누적 매출 등)는 보관함 토글과 무관하게 항상 전체 결제 기록 기준으로 낸다 —
   // 목록에서 오래된 건을 숨긴다고 해서 누적 매출이 줄어든 것처럼 보이면 안 되기 때문.
+  // (기간을 정했으면 data가 이미 그 기간으로 좁혀져 있어 기간 지표가 된다.)
   // 매출 합계는 원화(KRW) 결제만 — 영어 예약금($)은 목록에만 표시한다.
   const paidAll = data.filter((p) => p.status === "paid" && p.currency !== "USD");
   const krwCount = data.filter((p) => p.currency !== "USD").length;
