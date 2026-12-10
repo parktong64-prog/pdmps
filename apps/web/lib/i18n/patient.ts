@@ -41,7 +41,8 @@ export function foreignDepositUsd(lang: Lang): number {
 export function foreignDepositLabel(lang: Lang, opts?: { usdSuffix?: boolean }): string {
   const usd = foreignDepositUsd(lang);
   const krw = isForeign(lang) ? FOREIGN_DEPOSIT_KRW_BY_LANG[lang] : undefined;
-  if (krw) return `$${usd} (${krw.toLocaleString("en-US")} KRW)`;
+  // 러시아어는 천 단위를 공백으로 쓴다 (75 000). 줄이 갈라지지 않게 줄바꿈 없는 공백을 쓴다.
+  if (krw) return `$${usd} (${krw.toLocaleString("en-US").replace(/,/g, lang === "ru" ? " " : ",")} KRW)`;
   return opts?.usdSuffix ? `$${usd} USD` : `$${usd}`;
 }
 /** 해외 예약에서 결제가 안 될 때 안내하는 문의 이메일 */
