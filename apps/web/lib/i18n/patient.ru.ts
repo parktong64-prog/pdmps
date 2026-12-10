@@ -36,7 +36,7 @@ export const RU: ForeignText = {
     guideTitle: "О Face Lift",
     productName: "Face Lift (подтяжка лица)",
     forWhom: "Кому подходит",
-    cardTitle: "Подтяжка лица",
+    cardTitle: "Подтяжка лица и шеи (Extended Dual Deep Plane)",
     cardBody:
       "С возрастом щёки и средняя зона лица опускаются, носогубные складки углубляются, контур нижней челюсти теряет чёткость, а морщины на шее становятся заметнее.",
     disclaimer:
