@@ -4,7 +4,16 @@ import Link from "next/link";
 import { useFunnelTrack } from "@/lib/funnel/useFunnelTrack";
 import { TEXT_KO, foreignText, isForeign, localePath, foreignDepositLabel, type Lang } from "@/lib/i18n/patient";
 
-export default function HomeClient({ basePrice, lang = "ko" }: { basePrice: number; lang?: Lang }) {
+export default function HomeClient({
+  basePrice,
+  depositKrw = 50000,
+  lang = "ko",
+}: {
+  basePrice: number;
+  /** 한국어 상담 예약금(원). 시술 가격(basePrice)을 0으로 두면 대신 이 예약금을 보여준다. */
+  depositKrw?: number;
+  lang?: Lang;
+}) {
   useFunnelTrack("home");
   const intl = isForeign(lang);
   const H = foreignText(lang).home;
@@ -43,9 +52,14 @@ export default function HomeClient({ basePrice, lang = "ko" }: { basePrice: numb
           <div>
             <div className="text-sm font-bold">{t.homeProductName}</div>
             <div className="mt-1 font-[family-name:var(--font-mono-kr)] text-[0.86rem] font-semibold text-[var(--accent-ink)]">
-              {intl ? H.deposit(foreignDepositLabel(lang)) : `₩${basePrice.toLocaleString()}`}
+              {/* 시술 가격을 정하지 않았으면(0원) '₩0'이 아니라 실제로 결제하는 상담 예약금을 보여준다. */}
+              {intl
+                ? H.deposit(foreignDepositLabel(lang))
+                : basePrice > 0
+                  ? `₩${basePrice.toLocaleString()}`
+                  : `상담 예약금 ₩${depositKrw.toLocaleString()}`}
               <span className="ml-1 font-[family-name:var(--font-body)] text-[0.68rem] font-medium text-[var(--ink-soft)]">
-                {intl ? H.depositSub : t.homeVat}
+                {intl ? H.depositSub : basePrice > 0 ? t.homeVat : "예약 시 결제"}
               </span>
             </div>
           </div>

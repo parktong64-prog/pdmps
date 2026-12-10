@@ -9,7 +9,7 @@ export default async function Home() {
   const procedure = await getProcedureSettings();
   return (
     <>
-      <HomeClient basePrice={procedure?.base_price ?? 0} />
+      <HomeClient basePrice={procedure?.base_price ?? 0} depositKrw={procedure?.deposit_amount ?? 50000} />
       <SiteFooter />
     </>
   );
