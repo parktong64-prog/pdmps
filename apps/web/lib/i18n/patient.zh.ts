@@ -30,8 +30,8 @@ export const ZH: ForeignText = {
     cardBody: "随着年龄增长，脸颊和面中部逐渐下垂，法令纹加深，下颌线变得模糊，颈部皱纹也愈发明显。",
     disclaimer: "以上为一般性介绍。具体原因及改善方法，将由院长在面诊时亲自确认后为您说明。",
     cta: "预约面诊",
-    deposit: (amount: string) => `预约金 ${amount}`,
-    depositSub: "面诊预约",
+    deposit: (amount: string) => `面诊费 ${amount}`,
+    depositSub: "预约时支付",
   },
   consult: {
     title: "手术方法介绍",

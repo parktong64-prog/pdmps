@@ -111,8 +111,8 @@ export const ENG = {
     disclaimer:
       "This is a general description. The exact cause and the best approach are confirmed by Dr. Park in person at your consultation.",
     cta: "Book a Consultation",
-    deposit: (amount: string) => `${amount} deposit`,
-    depositSub: "booking deposit",
+    deposit: (amount: string) => `Consultation fee ${amount}`,
+    depositSub: "paid at booking",
   },
   // 상담 안내 영상 화면
   consult: {
