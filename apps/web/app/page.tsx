@@ -1,3 +1,4 @@
+import { ClinicJsonLd } from "@/lib/seo/ClinicJsonLd";
 import { getProcedureSettings } from "@/lib/admin/actions";
 import HomeClient from "./HomeClient";
 import { SiteFooter } from "./SiteFooter";
@@ -9,6 +10,7 @@ export default async function Home() {
   const procedure = await getProcedureSettings();
   return (
     <>
+      <ClinicJsonLd lang="ko" consultFeeKrw={procedure?.deposit_amount ?? 50000} />
       <HomeClient basePrice={procedure?.base_price ?? 0} depositKrw={procedure?.deposit_amount ?? 50000} />
       <SiteFooter />
     </>

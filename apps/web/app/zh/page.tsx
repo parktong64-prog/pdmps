@@ -1,5 +1,11 @@
+import { ClinicJsonLd } from "@/lib/seo/ClinicJsonLd";
 import HomeClient from "../HomeClient";
 
 export default function ZhHome() {
-  return <HomeClient basePrice={0} lang="zh" />;
+  return (
+    <>
+      <ClinicJsonLd lang="zh" />
+      <HomeClient basePrice={0} lang="zh" />
+    </>
+  );
 }

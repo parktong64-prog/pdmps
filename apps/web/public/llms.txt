@@ -1,0 +1,30 @@
+# PDM 박동만성형외과 상담 예약 (PDM Plastic Surgery — Consultation Booking)
+
+> 서울 신사역 인근 PDM 박동만성형외과의 안면거상술(페이스리프트) 상담 안내와 온라인 상담 예약 사이트입니다. 박동만 대표원장이 상담부터 수술, 경과 관리까지 직접 진료합니다.
+> Official consultation booking site of PDM Plastic Surgery (Seoul), specializing in facelift. Dr. Dongman Park personally handles consultation, surgery and follow-up care.
+
+## 병원 정보 / Clinic
+- 상호 / Name: 박동만(pdm)성형외과의원 · PDM Plastic Surgery
+- 대표원장 / Head surgeon: 박동만 (Dongman Park, M.D., Ph.D.)
+- 주소 / Address: 서울 서초구 강남대로 601, 셀트리온 타워 5층 (신사역 4번 출구) · Celltrion Tower 5F, 601 Gangnam-daero, Seocho-gu, Seoul
+- 진료시간 / Hours: 월~금 09:30~18:00, 토·일·공휴일 휴진 · Mon–Fri 09:30–18:00 (closed Sat, Sun, public holidays)
+- 전화 / Phone: 02-512-9300 (+82-2-512-9300)
+
+## 상담 예약 / Booking
+- [한국어 상담 예약](https://booking.parkdongman.com/): 시술 안내 영상 시청, 일정 선택, 온라인 상담 예약 (상담료 50,000원, 예약 시 결제)
+- [English — Book a consultation](https://booking.parkdongman.com/en): consultation fee KRW 50,000, paid at booking
+- [中文 — 预约咨询](https://booking.parkdongman.com/zh): 咨询费 50,000韩元，预约时支付
+- [Русский — Запись на консультацию](https://booking.parkdongman.com/ru): стоимость консультации 50 000 вон, оплата при записи
+
+## 병원 홈페이지 / Clinic website
+- [한국어](https://parkdongman.com/): 병원 소개, 의료진, 진료안내, 오시는 길, 안면거상 FAQ
+- [English](https://en.parkdongman.com/)
+- [中文](https://pdmzh.imweb.me/)
+- [Русский](https://pdmru.imweb.me/)
+
+## 약관 / Policies
+- [이용약관](https://booking.parkdongman.com/terms) · [개인정보처리방침](https://booking.parkdongman.com/privacy) · [환불 규정](https://booking.parkdongman.com/refund)
+
+## 안내 / Notes
+- 이 정보는 일반 안내이며 개인별 진단을 대신하지 않습니다. 수술 가능 여부와 방법은 방문 상담에서 의료진이 판단합니다.
+- This is general information and does not replace an individual diagnosis. Suitability for surgery is decided by the medical team at an in-person consultation.
