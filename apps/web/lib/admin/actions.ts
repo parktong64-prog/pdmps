@@ -15,7 +15,8 @@ import {
 import { kstInstant, kstMidnightInstant, kstDateTimeKey, isClosedDay, isSlotInPast, TIMES, alimtalkLabels } from "@/lib/booking";
 import { sendReservationConfirmedAlimtalk, sendRescheduledAlimtalk } from "@/lib/notifications/alimtalk";
 import { expireStaleHeldReservations } from "@/lib/payments/toss";
-import type { Lang } from "@/lib/i18n/patient";
+import { parseLang, type Lang } from "@/lib/i18n/patient";
+import { FUNNEL_LANGS, type FunnelLang } from "@/lib/admin/stats-langs";
 
 const SLOT_DURATION_MIN = 90;
 // 현재 단일 시술 · 단일 원장 체계이므로 seed.sql의 고정 id를 그대로 사용한다.
@@ -1069,12 +1070,12 @@ const FUNNEL_STAGE_META: { key: string; label: string }[] = [
 export type FunnelStage = { key: string; label: string; count: number; pct: number };
 
 /**
- * 주어진 기간(KST 기준, from~to 둘 다 포함) 동안 방문자가 각 단계까지
- * 얼마나 왔는지 집계한다. home 단계 방문자 수를 100%로 두고 나머지를 비율로 보여준다.
+ * 주어진 기간(KST 기준, from~to 둘 다 포함) 동안 방문자가 각 단계까지 얼마나 왔는지를
+ * 전체와 언어별(한국어·영어·중국어·러시아어)로 집계한다. 각 언어에서 home 단계 방문자 수를 100%로 둔다.
  * home~schedule은 익명 방문 추적(funnel_events), 예약 신청/결제 완료는 실제 reservations
- * 테이블 기준이다.
+ * 테이블 기준이다. 언어 구분 이전에 쌓인 방문 기록(lang이 비어 있음)은 "전체"에만 들어간다.
  */
-export async function getFunnelStats(fromDate: string, toDate: string): Promise<FunnelStage[]> {
+export async function getFunnelStats(fromDate: string, toDate: string): Promise<Record<FunnelLang, FunnelStage[]>> {
   const supabase = createAdminClient();
 
   const [fy, fm, fd] = fromDate.split("-").map(Number);
@@ -1082,53 +1083,71 @@ export async function getFunnelStats(fromDate: string, toDate: string): Promise<
   const start = kstMidnightUTC(fy, fm - 1, fd);
   const end = kstMidnightUTC(ty, tm - 1, td + 1); // to일 끝까지 포함(다음날 0시 미만)
 
-  const counts: Record<string, number> = {};
-
   const { data: events } = await supabase
     .from("funnel_events")
-    .select("session_id, event")
+    .select("session_id, event, lang")
     .gte("created_at", start.toISOString())
     .lt("created_at", end.toISOString());
 
-  const byEvent = new Map<string, Set<string>>();
+  // 언어 → 이벤트 → 방문자 집합
+  const visitors = new Map<FunnelLang, Map<string, Set<string>>>();
+  const add = (lang: FunnelLang, event: string, sid: string) => {
+    if (!visitors.has(lang)) visitors.set(lang, new Map());
+    const m = visitors.get(lang)!;
+    if (!m.has(event)) m.set(event, new Set());
+    m.get(event)!.add(sid);
+  };
   for (const row of events ?? []) {
-    if (!byEvent.has(row.event)) byEvent.set(row.event, new Set());
-    byEvent.get(row.event)!.add(row.session_id);
-  }
-  for (const key of ["home", "intro_video", "steps", "simulation", "schedule"]) {
-    counts[key] = byEvent.get(key)?.size ?? 0;
+    add("all", row.event, row.session_id);
+    if (row.lang) add(row.lang as FunnelLang, row.event, row.session_id);
   }
 
   const { data: reservations } = await supabase
     .from("reservations")
-    .select("patient_id, status")
+    .select("patient_id, status, lang")
     .gte("created_at", start.toISOString())
     .lt("created_at", end.toISOString());
 
-  const createdPatients = new Set<string>();
-  const confirmedPatients = new Set<string>();
+  const created = new Map<FunnelLang, Set<string>>();
+  const confirmed = new Map<FunnelLang, Set<string>>();
+  const put = (map: Map<FunnelLang, Set<string>>, lang: FunnelLang, id: string) => {
+    if (!map.has(lang)) map.set(lang, new Set());
+    map.get(lang)!.add(id);
+  };
   for (const r of reservations ?? []) {
-    createdPatients.add(r.patient_id);
-    if (r.status === "confirmed") confirmedPatients.add(r.patient_id);
+    const lang = parseLang(r.lang);
+    put(created, "all", r.patient_id);
+    put(created, lang, r.patient_id);
+    if (r.status === "confirmed") {
+      put(confirmed, "all", r.patient_id);
+      put(confirmed, lang, r.patient_id);
+    }
   }
-  counts.reservation_created = createdPatients.size;
-  counts.payment_confirmed = confirmedPatients.size;
 
-  const base = counts.home || Math.max(...Object.values(counts), 1);
-
-  return FUNNEL_STAGE_META.map((s) => {
-    const count = counts[s.key] ?? 0;
-    return { key: s.key, label: s.label, count, pct: base > 0 ? Math.round((count / base) * 1000) / 10 : 0 };
-  });
+  const result = {} as Record<FunnelLang, FunnelStage[]>;
+  for (const lang of FUNNEL_LANGS) {
+    const counts: Record<string, number> = {};
+    for (const key of ["home", "intro_video", "steps", "simulation", "schedule"]) {
+      counts[key] = visitors.get(lang)?.get(key)?.size ?? 0;
+    }
+    counts.reservation_created = created.get(lang)?.size ?? 0;
+    counts.payment_confirmed = confirmed.get(lang)?.size ?? 0;
+    const base = counts.home || Math.max(...Object.values(counts), 1);
+    result[lang] = FUNNEL_STAGE_META.map((s) => {
+      const count = counts[s.key] ?? 0;
+      return { key: s.key, label: s.label, count, pct: base > 0 ? Math.round((count / base) * 1000) / 10 : 0 };
+    });
+  }
+  return result;
 }
 
 // ───────────────────────── 통계 · AI 접근 ─────────────────────────
 
-export type AiAccessRow = { day: string; aiName: string; kind: "referral" | "crawler"; site: string; count: number };
+export type AiAccessRow = { day: string; aiName: string; kind: "referral" | "crawler" | "search"; site: string; count: number };
 
 /**
  * 주어진 기간(KST, from~to 포함) 동안 AI를 통한 접근을 (날짜 × AI × 구분 × 사이트)별 건수로 돌려준다.
- * kind: referral = AI 답변 링크를 눌러 들어온 방문, crawler = AI 봇이 페이지를 읽어 간 요청.
+ * kind: referral = AI 답변 링크를 눌러 들어온 방문, crawler = AI 봇이 페이지를 읽어 간 요청, search = 구글·네이버·빙 검색 봇이 읽어 간 요청.
  */
 export async function getAiAccessStats(fromDate: string, toDate: string): Promise<AiAccessRow[]> {
   const supabase = createAdminClient();
@@ -1145,8 +1164,46 @@ export async function getAiAccessStats(fromDate: string, toDate: string): Promis
   return (data ?? []).map((r: { day: string; ai_name: string; kind: string; site: string; cnt: number | string }) => ({
     day: r.day,
     aiName: r.ai_name,
-    kind: r.kind === "crawler" ? ("crawler" as const) : ("referral" as const),
+    kind: r.kind === "crawler" || r.kind === "search" ? (r.kind as "crawler" | "search") : ("referral" as const),
     site: r.site,
     count: Number(r.cnt),
   }));
+}
+
+// ───────────────────────── 통계 · 홈페이지 방문 ─────────────────────────
+
+export type HomepageVisitSummary = { site: string; visitors: number; views: number };
+export type HomepageVisitDaily = { day: string; site: string; visitors: number; views: number };
+
+/**
+ * 주어진 기간(KST, from~to 포함) 동안 홈페이지(imweb 4개 사이트)의 일반 방문을
+ * 사이트별 합계(기간 중 고유 방문자 · 페이지뷰)와 날짜별로 돌려준다.
+ */
+export async function getHomepageVisitStats(
+  fromDate: string,
+  toDate: string,
+): Promise<{ summary: HomepageVisitSummary[]; daily: HomepageVisitDaily[] }> {
+  const supabase = createAdminClient();
+  const [fy, fm, fd] = fromDate.split("-").map(Number);
+  const [ty, tm, td] = toDate.split("-").map(Number);
+  const args = {
+    p_from: kstMidnightUTC(fy, fm - 1, fd).toISOString(),
+    p_to: kstMidnightUTC(ty, tm - 1, td + 1).toISOString(),
+  };
+
+  const [sum, day] = await Promise.all([
+    supabase.rpc("homepage_visit_summary", args),
+    supabase.rpc("homepage_visit_daily", args),
+  ]);
+
+  type Row = { day?: string; site: string; visitors: number | string; views: number | string };
+  return {
+    summary: ((sum.data ?? []) as Row[]).map((r) => ({ site: r.site, visitors: Number(r.visitors), views: Number(r.views) })),
+    daily: ((day.data ?? []) as Row[]).map((r) => ({
+      day: r.day as string,
+      site: r.site,
+      visitors: Number(r.visitors),
+      views: Number(r.views),
+    })),
+  };
 }

@@ -19,6 +19,12 @@ function getVisitorId(): string {
   }
 }
 
+/** 현재 주소(/en /zh /ru 로 시작하면 해당 언어, 아니면 한국어)로 방문자 화면 언어를 정한다. */
+function currentLang(): "ko" | "en" | "zh" | "ru" {
+  const m = /^\/(en|zh|ru)(\/|$)/.exec(location.pathname);
+  return m ? (m[1] as "en" | "zh" | "ru") : "ko";
+}
+
 /**
  * 퍼널 단계 방문을 기록한다. 실패해도 화면 이용에는 전혀 지장이 없도록
  * 조용히 무시한다 — 통계 수집이 실제 서비스 흐름을 막으면 안 되기 때문.
@@ -54,7 +60,7 @@ export function trackFunnelEvent(event: string) {
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },
-      body: JSON.stringify({ session_id: sessionId, event }),
+      body: JSON.stringify({ session_id: sessionId, event, lang: currentLang() }),
     });
   } catch {
     // 추적 실패는 무시
