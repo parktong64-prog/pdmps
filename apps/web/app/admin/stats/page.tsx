@@ -1,4 +1,5 @@
-import { getFunnelStats } from "@/lib/admin/actions";
+import { getFunnelStats, getAiAccessStats } from "@/lib/admin/actions";
+import { AI_SITE_LABEL } from "@/lib/ai-traffic/classify";
 
 // 실시간 집계이므로 정적 캐싱을 끈다.
 export const dynamic = "force-dynamic";
@@ -23,8 +24,21 @@ export default async function StatsPage({
   const to = params.to || todayKST();
   const from = params.from || daysAgoKST(6);
 
-  const stages = await getFunnelStats(from, to);
+  const [stages, aiRows] = await Promise.all([getFunnelStats(from, to), getAiAccessStats(from, to)]);
   const maxCount = Math.max(...stages.map((s) => s.count), 1);
+
+  // AI별 합계(유입/크롤러 분리)
+  const aiTotals = new Map<string, { referral: number; crawler: number }>();
+  for (const r of aiRows) {
+    const t = aiTotals.get(r.aiName) ?? { referral: 0, crawler: 0 };
+    t[r.kind] += r.count;
+    aiTotals.set(r.aiName, t);
+  }
+  const aiSummary = [...aiTotals.entries()]
+    .map(([name, t]) => ({ name, ...t, total: t.referral + t.crawler }))
+    .sort((a, b) => b.total - a.total);
+  const totalReferral = aiSummary.reduce((n, a) => n + a.referral, 0);
+  const totalCrawler = aiSummary.reduce((n, a) => n + a.crawler, 0);
 
   return (
     <div>
@@ -90,6 +104,70 @@ export default async function StatsPage({
           <p className="mt-5 text-[0.76rem] text-[var(--ink-soft)]">
             이 기간에 집계된 방문이 없습니다. (방문 추적은 오늘부터 새로 시작되어, 이전 기간에는 데이터가 없을 수 있습니다.)
           </p>
+        )}
+      </div>
+
+      <div className="mt-6 rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-[18px]">
+        <div className="mb-1 text-[0.82rem] font-bold">AI를 통한 접근</div>
+        <p className="mb-4 text-[0.72rem] text-[var(--ink-soft)]">
+          {from} ~ {to} · <b>유입</b>은 ChatGPT·Claude·Perplexity·Gemini 등 AI 답변의 링크를 눌러 홈페이지/상담예약 페이지에 들어온
+          방문, <b>크롤러</b>는 AI 회사의 봇이 상담예약 페이지를 읽어 간 횟수입니다. (AI 앱에 따라 출처가 전달되지 않는 방문은
+          집계되지 않을 수 있습니다.)
+        </p>
+
+        <div className="mb-5 grid grid-cols-2 gap-3">
+          <div className="rounded-[10px] border border-[var(--line)] p-3">
+            <div className="text-[0.7rem] text-[var(--ink-soft)]">AI 유입 방문</div>
+            <div className="font-[family-name:var(--font-mono-kr)] text-[1.2rem] font-bold">{totalReferral.toLocaleString()}건</div>
+          </div>
+          <div className="rounded-[10px] border border-[var(--line)] p-3">
+            <div className="text-[0.7rem] text-[var(--ink-soft)]">AI 크롤러 접근</div>
+            <div className="font-[family-name:var(--font-mono-kr)] text-[1.2rem] font-bold">{totalCrawler.toLocaleString()}건</div>
+          </div>
+        </div>
+
+        {aiRows.length === 0 ? (
+          <p className="text-[0.76rem] text-[var(--ink-soft)]">
+            이 기간에 집계된 AI 접근이 없습니다. (AI 접근 추적은 오늘부터 새로 시작되어, 이전 기간에는 데이터가 없습니다.)
+          </p>
+        ) : (
+          <>
+            <div className="mb-5 flex flex-col gap-2">
+              {aiSummary.map((a) => (
+                <div key={a.name} className="flex items-center justify-between text-[0.8rem]">
+                  <span className="font-semibold">{a.name}</span>
+                  <span className="font-[family-name:var(--font-mono-kr)] text-[var(--ink-soft)]">
+                    합계 {a.total.toLocaleString()}건 (유입 {a.referral.toLocaleString()} · 크롤러 {a.crawler.toLocaleString()})
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[0.78rem]">
+                <thead>
+                  <tr className="border-b border-[var(--line)] text-[0.7rem] text-[var(--ink-soft)]">
+                    <th className="py-2 pr-3 font-semibold">날짜</th>
+                    <th className="py-2 pr-3 font-semibold">AI 종류</th>
+                    <th className="py-2 pr-3 font-semibold">구분</th>
+                    <th className="py-2 pr-3 font-semibold">대상</th>
+                    <th className="py-2 text-right font-semibold">건수</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {aiRows.map((r, i) => (
+                    <tr key={`${r.day}-${r.aiName}-${r.kind}-${r.site}-${i}`} className="border-b border-[var(--line)] last:border-0">
+                      <td className="py-2 pr-3 font-[family-name:var(--font-mono-kr)]">{r.day}</td>
+                      <td className="py-2 pr-3 font-semibold">{r.aiName}</td>
+                      <td className="py-2 pr-3">{r.kind === "referral" ? "유입 방문" : "크롤러"}</td>
+                      <td className="py-2 pr-3">{AI_SITE_LABEL[r.site] ?? r.site}</td>
+                      <td className="py-2 text-right font-[family-name:var(--font-mono-kr)]">{r.count.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

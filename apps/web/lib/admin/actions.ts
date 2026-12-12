@@ -1121,3 +1121,32 @@ export async function getFunnelStats(fromDate: string, toDate: string): Promise<
     return { key: s.key, label: s.label, count, pct: base > 0 ? Math.round((count / base) * 1000) / 10 : 0 };
   });
 }
+
+// ───────────────────────── 통계 · AI 접근 ─────────────────────────
+
+export type AiAccessRow = { day: string; aiName: string; kind: "referral" | "crawler"; site: string; count: number };
+
+/**
+ * 주어진 기간(KST, from~to 포함) 동안 AI를 통한 접근을 (날짜 × AI × 구분 × 사이트)별 건수로 돌려준다.
+ * kind: referral = AI 답변 링크를 눌러 들어온 방문, crawler = AI 봇이 페이지를 읽어 간 요청.
+ */
+export async function getAiAccessStats(fromDate: string, toDate: string): Promise<AiAccessRow[]> {
+  const supabase = createAdminClient();
+  const [fy, fm, fd] = fromDate.split("-").map(Number);
+  const [ty, tm, td] = toDate.split("-").map(Number);
+  const start = kstMidnightUTC(fy, fm - 1, fd);
+  const end = kstMidnightUTC(ty, tm - 1, td + 1);
+
+  const { data } = await supabase.rpc("ai_access_daily", {
+    p_from: start.toISOString(),
+    p_to: end.toISOString(),
+  });
+
+  return (data ?? []).map((r: { day: string; ai_name: string; kind: string; site: string; cnt: number | string }) => ({
+    day: r.day,
+    aiName: r.ai_name,
+    kind: r.kind === "crawler" ? ("crawler" as const) : ("referral" as const),
+    site: r.site,
+    count: Number(r.cnt),
+  }));
+}

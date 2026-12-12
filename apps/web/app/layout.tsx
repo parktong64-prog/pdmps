@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Noto_Sans_KR, Noto_Serif_KR, IBM_Plex_Mono } from "next/font/google";
 import { PostHogInit } from "@/lib/posthog/PostHogInit";
+import { AiReferralTracker } from "@/lib/ai-traffic/AiReferralTracker";
 import { SITE_URL } from "@/lib/business";
 import "./globals.css";
 
@@ -58,6 +59,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <PostHogInit />
+        <AiReferralTracker />
         {children}
       </body>
     </html>
