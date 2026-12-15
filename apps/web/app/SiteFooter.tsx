@@ -43,7 +43,7 @@ export function SiteFooter({ lang = "ko" }: { lang?: Lang }) {
   return (
     <footer className="border-t border-[var(--line)] bg-[var(--page-bg)] px-5 py-7 text-[0.7rem] leading-[1.75] text-[var(--ink-soft)]">
       <div className="mx-auto max-w-[460px]">
-        <div className="mb-1 font-semibold text-[var(--ink)]">{BUSINESS.name}</div>
+        <div className="mb-1 font-semibold text-[var(--ink)]">상호 {BUSINESS.name}</div>
         <div>
           대표 {BUSINESS.ceo} · 사업자등록번호 {BUSINESS.bizNo}
         </div>

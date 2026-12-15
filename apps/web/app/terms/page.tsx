@@ -18,7 +18,7 @@ export default function TermsPage() {
         <p>병원은 다음 서비스를 제공합니다.</p>
         <p>· 시술 안내 및 상담 신청</p>
         <p>· AI 시뮬레이션(참고용 이미지 안내)</p>
-        <p>· 방문 상담 일정 예약 및 예약금 결제</p>
+        <p>· 방문 상담 일정 예약 및 상담비 결제</p>
       </Section>
       <Section title="제3조 (AI 시뮬레이션 안내)">
         <p>
@@ -26,15 +26,15 @@ export default function TermsPage() {
           않습니다. 정확한 상태 확인과 시술 방법은 방문 상담에서 원장이 직접 안내합니다.
         </p>
       </Section>
-      <Section title="제4조 (예약 및 예약금)">
+      <Section title="제4조 (예약 및 상담비)">
         <p>
-          이용자는 서비스에서 예약 가능한 일시를 선택하고 예약금을 결제하면 예약이 확정됩니다. 예약금은 결제대행사(토스페이먼츠)를
+          이용자는 서비스에서 예약 가능한 일시를 선택하고 상담비를 결제하면 예약이 확정됩니다. 상담비는 결제대행사(토스페이먼츠)를
           통해 결제되며, 결제 승인 후 예약 확정 안내가 발송됩니다.
         </p>
       </Section>
       <Section title="제5조 (취소 및 환불)">
         <p>
-          예약 취소 및 예약금 환불은 <Link href="/refund" className="underline underline-offset-2">환불 규정</Link>에 따릅니다.
+          예약 취소 및 상담비 환불은 <Link href="/refund" className="underline underline-offset-2">환불 규정</Link>에 따릅니다.
         </p>
       </Section>
       <Section title="제6조 (이용자의 의무)">
@@ -49,7 +49,7 @@ export default function TermsPage() {
       <Section title="제8조 (책임의 제한)">
         <p>
           병원은 천재지변, 통신 장애 등 불가항력으로 서비스를 제공할 수 없는 경우 책임을 지지 않습니다. 다만 병원의 귀책
-          사유로 상담이 진행되지 못한 경우에는 환불 규정에 따라 예약금을 환불합니다.
+          사유로 상담이 진행되지 못한 경우에는 환불 규정에 따라 상담비를 환불합니다.
         </p>
       </Section>
       <Section title="제9조 (분쟁 해결)">

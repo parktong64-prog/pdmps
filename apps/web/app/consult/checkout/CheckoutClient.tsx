@@ -28,7 +28,8 @@ function PayHelp({ text }: { text: string }) {
   );
 }
 
-function CheckoutForm({ lang }: { lang: Lang }) {
+function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
+  const feeLabel = fee.toLocaleString("ko-KR") + "원";
   const intl = isForeign(lang);
   const T = foreignText(lang);
   const E = T.checkout;
@@ -138,7 +139,7 @@ function CheckoutForm({ lang }: { lang: Lang }) {
                 {intl ? E.formTitle : "예약자 정보를 입력해주세요"}
               </h1>
               <p className="mb-7 text-[0.86rem] leading-[1.6] text-[var(--ink-soft)]">
-                {intl ? E.formLead : "예약금 결제를 진행하기 위해 예약자 정보를 확인합니다."}
+                {intl ? E.formLead : "상담비 결제를 진행하기 위해 예약자 정보를 확인합니다."}
               </p>
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
@@ -252,7 +253,7 @@ function CheckoutForm({ lang }: { lang: Lang }) {
                   type="submit"
                   className="mt-1 rounded-[10px] bg-[var(--accent)] py-[16px] text-[1.1rem] font-bold text-white transition-[filter,transform] hover:brightness-[1.06] active:scale-[0.99]"
                 >
-                  {intl ? E.nextPay : "다음 · 예약금 결제"}
+                  {intl ? E.nextPay : "다음 · 상담비 확인"}
                 </button>
               </form>
             </>
@@ -268,7 +269,7 @@ function CheckoutForm({ lang }: { lang: Lang }) {
                 {intl ? E.backToEdit : "‹ 예약자 정보 다시 입력"}
               </button>
               <div className="mb-2.5 text-xs font-bold tracking-[0.14em] text-[var(--accent-ink)] uppercase">
-                {intl ? E.payEyebrow : "예약금 결제"}
+                {intl ? E.payEyebrow : "비회원 카드결제"}
               </div>
               <h1 className="mb-2 whitespace-nowrap font-[family-name:var(--font-display)] text-[clamp(0.95rem,calc((100vw_-_110px)/14),1.5rem)] tracking-tight font-bold">
                 {intl ? E.payTitle : "예약 내용을 확인해주세요"}
@@ -279,8 +280,8 @@ function CheckoutForm({ lang }: { lang: Lang }) {
 
               <div className="rounded-xl border border-[var(--line)] p-4">
                 <div className="flex justify-between gap-3 py-1.5 text-[1.2rem] text-[var(--ink-soft)]">
-                  <span>{intl ? E.rowProcedure : "시술"}</span>
-                  <b className="text-right font-semibold text-[var(--ink)]">Face Lift</b>
+                  <span>{intl ? E.rowProcedure : "서비스"}</span>
+                  <b className="text-right font-semibold text-[var(--ink)]">{intl ? "Face Lift" : "안면거상술 방문 상담"}</b>
                 </div>
                 <div className="flex justify-between gap-3 py-1.5 text-[1.2rem] text-[var(--ink-soft)]">
                   <span>{intl ? E.rowDoctor : "담당"}</span>
@@ -291,11 +292,11 @@ function CheckoutForm({ lang }: { lang: Lang }) {
                   <b className="text-right font-semibold text-[var(--ink)]">{scheduleLabel}</b>
                 </div>
                 <div className="mt-1.5 flex items-baseline justify-between border-t border-dashed border-[var(--line)] pt-3">
-                  <span className="text-[0.84rem] text-[var(--ink-soft)]">{intl ? E.rowDeposit : "예약금"}</span>
-                  <span className="text-[1.2rem] font-bold">{intl ? foreignDepositLabel(lang, { usdSuffix: true }) : "50,000원"}</span>
+                  <span className="text-[0.84rem] text-[var(--ink-soft)]">{intl ? E.rowDeposit : "상담비"}</span>
+                  <span className="text-[1.2rem] font-bold">{intl ? foreignDepositLabel(lang, { usdSuffix: true }) : feeLabel}</span>
                 </div>
                 <div className="mt-3 rounded-[9px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.74rem] leading-[1.55] text-[var(--danger)]">
-                  {intl ? E.depositNote : "예약금은 취소·변경·노쇼 등 사유와 관계없이 환불되지 않습니다."}{" "}
+                  {intl ? E.depositNote : "고객 사정으로 취소·변경·미방문 시 환불되지 않습니다. 병원 사정으로 상담 불가, 중복 결제, 결제 후 예약 미확정 시 전액 환불합니다."}{" "}
                   <Link href={localePath(lang, "/refund")} target="_blank" className="underline underline-offset-2">
                     {intl ? E.refundLink : "환불 규정 보기"}
                   </Link>
@@ -315,7 +316,7 @@ function CheckoutForm({ lang }: { lang: Lang }) {
                 onClick={handlePay}
                 className="mt-[18px] block w-full rounded-[11px] bg-[var(--accent)] px-2 whitespace-nowrap py-[22px] text-center text-[clamp(1.1rem,calc((100vw_-_110px)/10.5),1.84rem)] font-bold leading-tight tracking-tight text-white transition-[filter,opacity] hover:brightness-[1.06] disabled:pointer-events-none disabled:opacity-60"
               >
-                {paying ? (intl ? E.paying : "결제창 여는 중…") : intl ? E.payButton(foreignDepositUsd(lang)) : "50,000원 결제하기"}
+                {paying ? (intl ? E.paying : "결제창 여는 중…") : intl ? E.payButton(foreignDepositUsd(lang)) : feeLabel + " 카드결제"}
               </button>
             </>
           )}
@@ -325,10 +326,10 @@ function CheckoutForm({ lang }: { lang: Lang }) {
   );
 }
 
-export default function CheckoutClient({ lang = "ko" }: { lang?: Lang }) {
+export default function CheckoutClient({ lang = "ko", fee = 50000 }: { lang?: Lang; fee?: number }) {
   return (
     <Suspense fallback={null}>
-      <CheckoutForm lang={lang} />
+      <CheckoutForm lang={lang} fee={fee} />
     </Suspense>
   );
 }

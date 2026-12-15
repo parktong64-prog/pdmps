@@ -1,16 +1,15 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useFunnelTrack } from "@/lib/funnel/useFunnelTrack";
 import { TEXT_KO, foreignText, isForeign, localePath, foreignDepositLabel, type Lang } from "@/lib/i18n/patient";
 
 export default function HomeClient({
-  basePrice,
   depositKrw = 50000,
   lang = "ko",
 }: {
   basePrice: number;
-  /** 한국어 상담료(원). 시술 가격(basePrice)을 0으로 두면 대신 이 상담료를 보여준다. */
   depositKrw?: number;
   lang?: Lang;
 }) {
@@ -30,6 +29,33 @@ export default function HomeClient({
         homeCta: H.cta,
       }
     : TEXT_KO;
+
+  if (!intl) {
+    return (
+      <main className="mx-auto w-full max-w-[460px] flex-1 px-5 py-7 text-[var(--ink)] [word-break:keep-all]">
+        <div className="mb-5 font-[family-name:var(--font-display)] text-lg font-bold text-[var(--brand-green)]">PDMPS</div>
+        <article className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card-bg)]">
+          <Image src="/consultation.svg" alt="진료실에서 원장과 마주 앉아 상담하는 모습" width={840} height={300} unoptimized className="w-full" />
+          <div className="p-5">
+            <h1 className="text-xl font-bold">안면거상술 방문 상담</h1>
+            <p className="mt-2 text-sm leading-6 text-[var(--ink-soft)]">박동만 원장이 볼과 턱선, 목의 처짐 상태를 직접 확인하고 개선 방법을 안내합니다.</p>
+            <dl className="my-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-y border-[var(--line)] py-4 text-sm">
+              <dt>제공 기간</dt><dd>선택한 예약일의 지정 시간에 1회</dd>
+              <dt>상담 장소</dt><dd>서울 서초구 강남대로 601 5층</dd>
+              <dt className="self-center">방문 상담비</dt><dd className="text-lg font-bold text-[var(--accent-ink)]">{depositKrw.toLocaleString("ko-KR")}원</dd>
+            </dl>
+            <p className="text-sm">방문 상담 1회 비용이며 수술비는 포함되지 않습니다.</p>
+            <h2 className="mt-4 text-sm font-bold">취소 및 환불</h2>
+            <p className="mt-1 text-[0.82rem] leading-5 text-[var(--ink-soft)]">고객 사정으로 취소·일정 변경·미방문 시 환불되지 않습니다. 병원 사정으로 상담을 제공하지 못하거나 중복 결제 또는 결제 후 예약 미확정 시 전액 환불합니다.</p>
+            <Link href="/refund" className="mt-1 inline-block text-sm underline underline-offset-4">환불 규정 보기</Link>
+            <Link href="/consult/schedule" className="mt-5 block rounded-xl bg-[var(--accent)] px-2 py-4 text-center text-lg font-bold text-white">비회원 예약 · 카드결제</Link>
+            <p className="mt-2 text-center text-xs text-[var(--ink-soft)]">일정 선택 → 예약자 정보 입력 → 상담비 결제</p>
+          </div>
+        </article>
+        <Link href="/consult" className="block py-5 text-center text-sm underline underline-offset-4">안면거상술 상담 안내 보기</Link>
+      </main>
+    );
+  }
 
   return (
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
@@ -52,14 +78,9 @@ export default function HomeClient({
           <div>
             <div className="text-sm font-bold">{t.homeProductName}</div>
             <div className="mt-1 font-[family-name:var(--font-mono-kr)] text-[0.86rem] font-semibold text-[var(--accent-ink)]">
-              {/* 시술 가격을 정하지 않았으면(0원) '₩0'이 아니라 실제로 결제하는 상담료를 보여준다. */}
-              {intl
-                ? H.deposit(foreignDepositLabel(lang))
-                : basePrice > 0
-                  ? `₩${basePrice.toLocaleString()}`
-                  : `상담료 ₩${depositKrw.toLocaleString()}`}
+              {H.deposit(foreignDepositLabel(lang))}
               <span className="ml-1 font-[family-name:var(--font-body)] text-[0.68rem] font-medium text-[var(--ink-soft)]">
-                {intl ? H.depositSub : basePrice > 0 ? t.homeVat : "예약 시 결제"}
+                {H.depositSub}
               </span>
             </div>
           </div>

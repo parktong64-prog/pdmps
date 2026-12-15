@@ -168,7 +168,7 @@ export async function createPendingReservation(input: PendingReservationInput): 
     orderId: reservation.id,
     amount: intl ? foreignDepositUsd(lang) : (procedure.deposit_amount ?? DEPOSIT_AMOUNT),
     currency: intl ? ("USD" as const) : ("KRW" as const),
-    orderName: intl ? "Face Lift Consultation Deposit" : "Face Lift 상담 예약금",
+    orderName: intl ? "Face Lift Consultation Deposit" : "안면거상술 방문 상담비",
     customerName: name,
   };
 }
