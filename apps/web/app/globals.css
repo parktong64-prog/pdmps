@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 :root {
+  /* Keep the production build independent of remote Google Fonts downloads.
+     Prefer the original font families when installed; otherwise use system fonts. */
+  --font-noto-sans-kr: "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans", Arial;
+  --font-noto-serif-kr: "Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", "Batang", Georgia;
+  --font-ibm-plex-mono: "IBM Plex Mono", Consolas, "Liberation Mono";
+
   --page-bg: #f6f1ee;
   --card-bg: #ffffff;
   --ink: #2a1f22;
