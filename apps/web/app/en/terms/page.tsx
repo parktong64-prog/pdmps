@@ -22,7 +22,7 @@ export default function EnTermsPage() {
       <Section title="Article 2 (What the Service Provides)">
         <p>The Clinic provides the following:</p>
         <p>· Information about the procedure and consultation requests</p>
-        <p>· Scheduling an in-person consultation and paying a booking deposit</p>
+        <p>· Scheduling an in-person consultation and paying a consultation fee</p>
       </Section>
       <Section title="Article 3 (Information Is Not a Diagnosis)">
         <p>
@@ -31,16 +31,16 @@ export default function EnTermsPage() {
           appropriate method are explained by the doctor in person at your consultation.
         </p>
       </Section>
-      <Section title="Article 4 (Booking and Deposit)">
+      <Section title="Article 4 (Booking and Consultation Fee)">
         <p>
-          Your booking is confirmed when you choose an available date and time in the Service and pay the booking deposit
-          (USD {foreignDepositUsd("en")}). The deposit is paid through our payment provider (Toss Payments), and a confirmation is shown on
+          Your booking is confirmed when you choose an available date and time in the Service and pay the consultation fee
+          (USD {foreignDepositUsd("en")}). The consultation fee is paid through our payment provider (Toss Payments), and a confirmation is shown on
           screen once the payment is approved.
         </p>
       </Section>
       <Section title="Article 5 (Cancellation and Refunds)">
         <p>
-          Cancellation and refund of the deposit are governed by the{" "}
+          Cancellation and refund of the consultation fee are governed by the{" "}
           <Link href="/en/refund" className="underline underline-offset-2">
             Refund Policy
           </Link>
@@ -66,7 +66,7 @@ export default function EnTermsPage() {
         <p>
           The Clinic is not responsible when the Service cannot be provided due to force majeure such as natural disasters
           or communication failures. However, if a consultation cannot take place for reasons attributable to the Clinic,
-          the deposit will be refunded in accordance with the Refund Policy.
+          the consultation fee will be refunded in accordance with the Refund Policy.
         </p>
       </Section>
       <Section title="Article 9 (Disputes)">

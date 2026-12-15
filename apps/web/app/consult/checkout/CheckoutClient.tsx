@@ -80,10 +80,14 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
       const res = await fetch("/api/reservations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), email: email.trim(), date, time, lang }),
+        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), email: email.trim(), date, time, lang, displayedAmount: intl ? foreignDepositUsd(lang) : fee, displayedCurrency: intl ? "USD" : "KRW" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || (intl ? E.errBooking : "예약 처리 중 문제가 발생했습니다."));
+
+      if (data.amount !== (intl ? foreignDepositUsd(lang) : fee) || data.currency !== (intl ? "USD" : "KRW")) {
+        throw new Error(intl ? E.priceChanged : "상담비가 변경되었습니다. 새로고침한 뒤 다시 확인해주세요.");
+      }
 
       // 2) 토스페이먼츠 결제창으로 이동 (성공/실패 후 콜백 URL로 자동 리다이렉트됨)
       const clientKey = process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY;
@@ -281,7 +285,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
               <div className="rounded-xl border border-[var(--line)] p-4">
                 <div className="flex justify-between gap-3 py-1.5 text-[1.2rem] text-[var(--ink-soft)]">
                   <span>{intl ? E.rowProcedure : "서비스"}</span>
-                  <b className="text-right font-semibold text-[var(--ink)]">{intl ? "Face Lift" : "안면거상술 방문 상담"}</b>
+                  <b className="text-right font-semibold text-[var(--ink)]">{intl ? E.serviceName : "안면거상술 방문 상담"}</b>
                 </div>
                 <div className="flex justify-between gap-3 py-1.5 text-[1.2rem] text-[var(--ink-soft)]">
                   <span>{intl ? E.rowDoctor : "담당"}</span>
@@ -295,6 +299,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
                   <span className="text-[0.84rem] text-[var(--ink-soft)]">{intl ? E.rowDeposit : "상담비"}</span>
                   <span className="text-[1.2rem] font-bold">{intl ? foreignDepositLabel(lang, { usdSuffix: true }) : feeLabel}</span>
                 </div>
+                {intl && <p className="mt-2 text-xs leading-5 text-[var(--ink-soft)]">{E.feeDescription}</p>}
                 <div className="mt-3 rounded-[9px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.74rem] leading-[1.55] text-[var(--danger)]">
                   {intl ? E.depositNote : "고객 사정으로 취소·변경·미방문 시 환불되지 않습니다. 병원 사정으로 상담 불가, 중복 결제, 결제 후 예약 미확정 시 전액 환불합니다."}{" "}
                   <Link href={localePath(lang, "/refund")} target="_blank" className="underline underline-offset-2">

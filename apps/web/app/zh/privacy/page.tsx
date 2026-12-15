@@ -21,7 +21,7 @@ export default function ZhPrivacyPage() {
         <p>· 使用服务过程中自动收集的信息：访问记录、浏览页面、设备及浏览器信息、匿名访客标识符</p>
       </Section>
       <Section title="2. 收集及使用目的">
-        <p>· 受理并确认面诊预约，确认预约金支付</p>
+        <p>· 受理并确认面诊预约，确认面诊费支付</p>
         <p>· 就预约及日程与您联系（通过电子邮件、电话或短信）</p>
         <p>· 分析使用统计并改进服务</p>
       </Section>
@@ -32,7 +32,7 @@ export default function ZhPrivacyPage() {
       </Section>
       <Section title="4. 委托处理方及向韩国境外转移">
         <p>为顺利提供服务，医院将以下业务委托给第三方：</p>
-        <p>· Toss Payments：处理预约金支付（海外支付可能经由 PayPal）</p>
+        <p>· Toss Payments：处理面诊费支付（海外支付可能经由 PayPal）</p>
         <p>· Supabase、Vercel：数据存储及网站运营（这些服务商可能使用韩国境外的服务器，您的信息可能被转移并保存在境外）</p>
         <p>· PostHog：使用统计分析（可能使用韩国境外的服务器）</p>
       </Section>

@@ -78,13 +78,17 @@ export default function HomeClient({
           <div>
             <div className="text-sm font-bold">{t.homeProductName}</div>
             <div className="mt-1 font-[family-name:var(--font-mono-kr)] text-[0.86rem] font-semibold text-[var(--accent-ink)]">
-              {H.deposit(foreignDepositLabel(lang))}
+              {H.deposit(foreignDepositLabel(lang, { usdSuffix: true }))}
               <span className="ml-1 font-[family-name:var(--font-body)] text-[0.68rem] font-medium text-[var(--ink-soft)]">
                 {H.depositSub}
               </span>
             </div>
           </div>
         </div>
+
+        <p className="mb-2 text-sm text-[var(--ink-soft)]">{foreignText(lang).checkout.feeDescription}</p>
+        <p className="mb-1 text-xs leading-5 text-[var(--ink-soft)]">{foreignText(lang).checkout.depositNote}</p>
+        <Link href={localePath(lang, "/refund")} className="mb-4 inline-block text-xs underline underline-offset-2">{foreignText(lang).checkout.refundLink}</Link>
 
         {/* 고민 부위 */}
         <h2 className="mb-3.5 font-[family-name:var(--font-display)] text-[1.05rem] font-bold">{t.homeForWhom}</h2>

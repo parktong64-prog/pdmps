@@ -17,6 +17,9 @@ export type PendingReservationInput = {
   /** 해외 예약이면 "en" "zh" "ru" — 예약금이 달러($)로 정해지고 이메일을 함께 저장한다. */
   lang?: Lang;
   email?: string;
+  /** UI에 표시된 금액: 서버의 새로운 견적과 다르면 주문 생성 전 409. */
+  displayedAmount?: number;
+  displayedCurrency?: string;
 };
 
 export type PendingReservationResult =
@@ -48,10 +51,6 @@ export async function createPendingReservation(input: PendingReservationInput): 
     return { ok: false, error: "휴진일에는 예약할 수 없습니다.", status: 409 };
   }
 
-  // 방치된 결제 대기 예약을 먼저 정리해서, 이미 만료된 홀드 때문에
-  // "마감된 시간"으로 잘못 표시되는 일이 없도록 한다.
-  await expireStaleHeldReservations();
-
   const supabase = createAdminClient();
 
   const { data: procedure, error: procedureErr } = await supabase
@@ -63,6 +62,18 @@ export async function createPendingReservation(input: PendingReservationInput): 
   if (procedureErr || !procedure) {
     return { ok: false, error: "시술 정보를 찾을 수 없습니다.", status: 500 };
   }
+
+  const amount: number = intl ? foreignDepositUsd(lang) : (procedure.deposit_amount ?? DEPOSIT_AMOUNT);
+  const currency = intl ? ("USD" as const) : ("KRW" as const);
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    return { ok: false, error: "상담비 설정이 올바르지 않습니다.", status: 500 };
+  }
+  if (input.displayedAmount !== amount || input.displayedCurrency !== currency) {
+    return { ok: false, error: "상담비가 변경되었습니다. 새로고침한 뒤 다시 확인해주세요.", status: 409 };
+  }
+
+  // 가격이 확인된 후에만 대기 슬롯을 정리하고 새 예약을 생성한다.
+  await expireStaleHeldReservations();
 
   const { data: doctor, error: doctorErr } = await supabase
     .from("staff")
@@ -163,12 +174,28 @@ export async function createPendingReservation(input: PendingReservationInput): 
     return { ok: false, error: "예약 생성에 실패했습니다.", status: 500 };
   }
 
+  // 기존 payments 테이블의 pending 행에 서버 기준 주문 금액·통화를 저장한다.
+  // DB 스키마를 변경하지 않고 신규 50달러 주문과 이전 200달러 주문을 구분한다.
+  const { error: quoteErr } = await supabase.from("payments").insert({
+    reservation_id: reservation.id,
+    type: "deposit",
+    amount,
+    currency,
+    pg_provider: "toss",
+    status: "pending",
+    refundable: false,
+  });
+  if (quoteErr) {
+    await cancelPendingReservation(reservation.id);
+    return { ok: false, error: "결제 정보 저장에 실패했습니다.", status: 500 };
+  }
+
   return {
     ok: true,
     orderId: reservation.id,
-    amount: intl ? foreignDepositUsd(lang) : (procedure.deposit_amount ?? DEPOSIT_AMOUNT),
-    currency: intl ? ("USD" as const) : ("KRW" as const),
-    orderName: intl ? "Face Lift Consultation Deposit" : "안면거상술 방문 상담비",
+    amount,
+    currency,
+    orderName: intl ? "Facelift In-Person Consultation Fee" : "안면거상술 방문 상담비",
     customerName: name,
   };
 }
@@ -183,8 +210,14 @@ export async function cancelPendingReservation(orderId: string) {
     .maybeSingle();
   if (!reservation || reservation.status !== "pending_payment") return { ok: true };
 
-  await supabase.from("reservations").delete().eq("id", reservation.id);
-  await supabase.from("reservation_slots").update({ status: "open" }).eq("id", reservation.slot_id);
+  // 먼저 결제 대기 스냅샷만 삭제한다. 승인된 결제 기록은 건드리지 않는다.
+  const { error: quoteErr } = await supabase.from("payments").delete()
+    .eq("reservation_id", reservation.id).eq("type", "deposit").eq("pg_provider", "toss").eq("status", "pending");
+  if (quoteErr) return { ok: false };
+  const { data: deleted, error: deleteErr } = await supabase.from("reservations").delete()
+    .eq("id", reservation.id).eq("status", "pending_payment").select("id");
+  if (deleteErr || !deleted?.length) return { ok: false };
+  await supabase.from("reservation_slots").update({ status: "open" }).eq("id", reservation.slot_id).eq("status", "held");
   await supabase.from("consultations").delete().eq("id", reservation.consultation_id);
   return { ok: true };
 }
@@ -205,12 +238,12 @@ export async function expireStaleHeldReservations(): Promise<{ expired: number }
 
   if (!stale || stale.length === 0) return { expired: 0 };
 
+  let expired = 0;
   for (const r of stale) {
-    await supabase.from("reservations").delete().eq("id", r.id);
-    await supabase.from("reservation_slots").update({ status: "open" }).eq("id", r.slot_id);
-    await supabase.from("consultations").delete().eq("id", r.consultation_id);
+    const result = await cancelPendingReservation(r.id);
+    if (result.ok) expired++;
   }
-  return { expired: stale.length };
+  return { expired };
 }
 
 export type ConfirmResult =
@@ -236,8 +269,22 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
   if (!reservation) return { ok: false, error: "예약 정보를 찾을 수 없습니다." };
   const resLang = parseLang((reservation as { lang?: string }).lang);
   const isIntl = isForeign(resLang);
-  // 해외 예약금은 달러($)로 정해져 있다 — 금액이 다르면 승인하지 않는다.
-  if (isIntl && Number(params.amount) !== foreignDepositUsd(resLang)) return { ok: false, error: "Invalid payment amount." };
+  // 주문마다 신규 결제 대기 스냅샷(또는 기존 승인 기록)을 읽는다.
+  // 스냅샷이 없는 배포 전 해외 주문은 당시 가격(en/zh 200, ru 50)을 사용한다.
+  const { data: quote, error: quoteErr } = await supabase.from("payments")
+    .select("id, amount, currency, status, pg_transaction_id")
+    .eq("reservation_id", reservation.id).eq("type", "deposit").eq("pg_provider", "toss")
+    .in("status", ["pending", "paid"]).maybeSingle();
+  if (quoteErr) return { ok: false, error: "결제 정보 확인에 실패했습니다." };
+  const expectedCurrency = isIntl ? "USD" : "KRW";
+  const legacyUsd = resLang === "ru" ? 50 : 200;
+  const expectedAmount = quote ? Number(quote.amount) : (isIntl ? legacyUsd : undefined);
+  if (!Number.isSafeInteger(params.amount) || params.amount <= 0 ||
+      (expectedAmount !== undefined && params.amount !== expectedAmount) ||
+      (quote && quote.currency !== expectedCurrency) ||
+      (quote?.status === "paid" && quote.pg_transaction_id !== params.paymentKey)) {
+    return { ok: false, error: "Invalid payment amount or order." };
+  }
   // 알림(이메일·알림톡)은 '방금 새로 확정된' 경우에만 보낸다 — 아래에서 이 요청이
   // 실제로 결제를 승인한 최초 호출인지 표시해둔다. 그렇지 않으면 성공 페이지를
   // 새로고침하거나 토스 콜백이 중복으로 와도 매번 알림톡이 다시 나간다.
@@ -247,19 +294,44 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
   } else if (reservation.status !== "pending_payment") {
     return { ok: false, error: "이미 처리되었거나 만료된 예약입니다." };
   } else {
-    const res = await fetch("https://api.tosspayments.com/v1/payments/confirm", {
-      method: "POST",
-      headers: {
+    let confirmedKey = params.paymentKey;
+    if (quote?.status !== "paid") {
+      const headers = {
         "Content-Type": "application/json",
         Authorization: `Basic ${Buffer.from(`${secretKey}:`).toString("base64")}`,
-      },
-      body: JSON.stringify(params),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => null);
-      return { ok: false, error: err?.message || "결제 승인에 실패했습니다." };
+      };
+      const res = await fetch("https://api.tosspayments.com/v1/payments/confirm", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(params),
+      });
+      // 이전 승인은 성공했으나 로컬 DB 저장이 중단된 경우, 결제 조회에서
+      // 동일 주문의 승인 완료가 확인되는 경우에만 다시 확정 처리한다.
+      let payment = await res.json().catch(() => null);
+      if (!res.ok) {
+        const lookup = await fetch(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(params.paymentKey)}`, { headers });
+        if (!lookup.ok) return { ok: false, error: payment?.message || "결제 승인에 실패했습니다." };
+        payment = await lookup.json().catch(() => null);
+      }
+      if (payment?.orderId !== params.orderId || payment?.paymentKey !== params.paymentKey ||
+          payment?.status !== "DONE" || payment?.totalAmount !== params.amount ||
+          payment?.currency !== expectedCurrency) {
+        return { ok: false, error: "결제 승인 정보가 일치하지 않습니다. 병원에 문의해주세요." };
+      }
+      confirmedKey = payment.paymentKey;
+      if (quote) {
+        const { data: updatedPayment, error: paymentErr } = await supabase.from("payments")
+          .update({ pg_transaction_id: confirmedKey, status: "paid", paid_at: new Date().toISOString() })
+          .eq("id", quote.id).eq("status", "pending").select("id");
+        if (paymentErr || !updatedPayment?.length) {
+          // 동시 콜백이 먼저 정상적으로 기록한 경우만 계속 진행한다.
+          const { data: saved } = await supabase.from("payments").select("status, pg_transaction_id, amount, currency").eq("id", quote.id).maybeSingle();
+          if (saved?.status !== "paid" || saved.pg_transaction_id !== confirmedKey || Number(saved.amount) !== params.amount || saved.currency !== expectedCurrency) {
+            return { ok: false, error: "결제 기록 처리에 실패했습니다. 병원에 문의해주세요." };
+          }
+        }
+      }
     }
-    const payment = await res.json();
 
     // status='pending_payment' 조건을 업데이트 자체에 걸어 원자적으로(compare-and-swap)
     // 처리한다. 토스 웹훅과 브라우저 리다이렉트가 거의 동시에 들어와도 실제로 행을
@@ -276,17 +348,21 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     if (updated && updated.length > 0) {
       await supabase.from("reservation_slots").update({ status: "booked" }).eq("id", reservation.slot_id);
 
-      await supabase.from("payments").insert({
-        reservation_id: reservation.id,
-        type: "deposit",
-        amount: params.amount,
-        currency: isIntl ? "USD" : "KRW",
-        pg_provider: "toss",
-        pg_transaction_id: payment.paymentKey ?? params.paymentKey,
-        status: "paid",
-        refundable: false,
-        paid_at: new Date().toISOString(),
-      });
+      // 배포 이전의 주문에는 pending 스냅샷이 없으므로 기존 경로로 기록한다.
+      if (!quote) {
+        const { error: paymentErr } = await supabase.from("payments").insert({
+          reservation_id: reservation.id,
+          type: "deposit",
+          amount: params.amount,
+          currency: expectedCurrency,
+          pg_provider: "toss",
+          pg_transaction_id: confirmedKey,
+          status: "paid",
+          refundable: false,
+          paid_at: new Date().toISOString(),
+        });
+        if (paymentErr) return { ok: false, error: "결제 기록 처리에 실패했습니다. 병원에 문의해주세요." };
+      }
 
       justConfirmed = true;
     }
@@ -316,7 +392,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     // (관리자 화면의 알림 벨은 /admin에 로그인해서 보고 있을 때만 울린다).
     await sendReservationNotificationEmail({
       name: patientObj.name,
-      phone: isIntl ? `${patientObj.phone ?? "-"} · ${patientObj.email ?? "-"} (${LANG_NAME_KO[resLang]} / $${foreignDepositUsd(resLang)})` : (patientObj.phone ?? "-"),
+      phone: isIntl ? `${patientObj.phone ?? "-"} · ${patientObj.email ?? "-"} (${LANG_NAME_KO[resLang]} / ${params.amount} USD)` : (patientObj.phone ?? "-"),
       date: dateLabel,
       time: timeLabel,
     });
@@ -350,7 +426,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
     // 관리자 화면에서 확인 누를 때까지 계속 울리는 알림 — 새 예약 확정을 놓치지 않도록.
     await supabase.from("admin_alerts").insert({
       reservation_id: reservation.id,
-      message: `${patientObj.name}님 예약 확정${isIntl ? ` (${LANG_NAME_KO[resLang]}·$${foreignDepositUsd(resLang)})` : ""} · ${dateLabel} ${timeLabel}`,
+      message: `${patientObj.name}님 예약 확정${isIntl ? ` (${LANG_NAME_KO[resLang]}·${params.amount} USD)` : ""} · ${dateLabel} ${timeLabel}`,
     });
 
     const adminAlimtalkResult = await sendAdminReservationAlert({ date: dateLabel, time: timeLabel });

@@ -28,21 +28,16 @@ export function localePath(lang: Lang, path: string) {
 }
 
 /** 해외 예약금 (달러, 언어별). 원화 예약금은 DB(procedures.deposit_amount)에서 읽는다. */
-const FOREIGN_DEPOSIT_USD_BY_LANG: Record<ForeignLang, number> = { en: 200, zh: 200, ru: 50 };
-/** 예약금 옆에 함께 안내할 원화 금액 (안내용 — 실제 결제는 달러로 한다) */
-const FOREIGN_DEPOSIT_KRW_BY_LANG: Partial<Record<ForeignLang, number>> = { ru: 75000 };
+const FOREIGN_DEPOSIT_USD_BY_LANG: Record<ForeignLang, number> = { en: 50, zh: 50, ru: 50 };
 
 /** 해외 예약금(달러). 실제 결제 금액과 결제 승인 검증에 쓴다. 해외가 아닌 값은 영어 기준. */
 export function foreignDepositUsd(lang: Lang): number {
   return FOREIGN_DEPOSIT_USD_BY_LANG[isForeign(lang) ? lang : "en"];
 }
 
-/** 화면에 보일 해외 예약금. 원화 병기가 있으면 "$50 (75,000 KRW)", 없으면 "$200" (usdSuffix면 "$200 USD"). */
+/** 해외 상담비 표시 — 실제 청구 통화는 USD. */
 export function foreignDepositLabel(lang: Lang, opts?: { usdSuffix?: boolean }): string {
   const usd = foreignDepositUsd(lang);
-  const krw = isForeign(lang) ? FOREIGN_DEPOSIT_KRW_BY_LANG[lang] : undefined;
-  // 러시아어는 천 단위를 공백으로 쓴다 (75 000). 줄이 갈라지지 않게 줄바꿈 없는 공백을 쓴다.
-  if (krw) return `$${usd} (${krw.toLocaleString("en-US").replace(/,/g, lang === "ru" ? " " : ",")} KRW)`;
   return opts?.usdSuffix ? `$${usd} USD` : `$${usd}`;
 }
 /** 해외 예약에서 결제가 안 될 때 안내하는 문의 이메일 */
@@ -212,7 +207,7 @@ export const ENG = {
   checkout: {
     formEyebrow: "Face Lift Specialist · Dr. Park Dong-man",
     formTitle: "Your Information",
-    formLead: "We need your details to take the booking deposit.",
+    formLead: "Please enter your details to pay for your consultation.",
     name: "Full name",
     namePh: "Jane Doe",
     email: "Email",
@@ -228,24 +223,27 @@ export const ENG = {
     errEmail: "Please enter a valid email address.",
     errPhone: "Please enter a valid phone number with country code.",
     errConsent: "Please agree to continue.",
-    nextPay: "Next · Pay Deposit",
+    nextPay: "Next · Review consultation fee",
     backToEdit: "‹ Edit my information",
-    payEyebrow: "Booking deposit",
+    payEyebrow: "Consultation fee payment",
     payTitle: "Please review your booking",
     payLead: "Your booking is confirmed as soon as the payment is completed.",
-    rowProcedure: "Procedure",
+    rowProcedure: "Service",
     rowDoctor: "Doctor",
     rowWhen: "Date & time",
-    rowDeposit: "Deposit",
-    depositNote: "The deposit is non-refundable regardless of cancellation, changes or no-shows.",
+    serviceName: "In-person facelift consultation",
+    feeDescription: "This fee covers one in-person consultation and does not include surgery.",
+    priceChanged: "The consultation fee has changed. Refresh this page and review the price before paying.",
+    rowDeposit: "Consultation fee",
+    depositNote: "The fee is non-refundable if you cancel, reschedule, or do not attend for personal reasons. A full refund is issued if the clinic cannot provide the consultation, a duplicate charge occurs, or payment succeeds but the booking is not confirmed.",
     refundLink: "Refund policy",
-    payButton: (usd: number) => `Pay $${usd}`,
+    payButton: (usd: number) => `Pay USD ${usd}`,
     paying: "Opening payment…",
     errBooking: "Something went wrong while booking. Please try again.",
     errPayConfig: "Payment is not set up correctly.",
     errPayGeneric: "Something went wrong with the payment. Please try again later.",
     payHelp: "If the payment still does not go through, please email us your name, phone number and preferred date and time, and we will help you book.",
-    orderName: "Face Lift Consultation Deposit",
+    orderName: "Facelift In-Person Consultation Fee",
   },
   success: {
     title: "Your booking is confirmed",
@@ -295,6 +293,7 @@ export function foreignText(lang: Lang): ForeignText {
 /** 예약 API가 돌려준 한국어 오류를 화면 언어로 바꾼다. */
 export function bookingErrorText(lang: Lang, message: string) {
   const E = foreignText(lang).errors;
+  if (message.includes("상담비가 변경")) return foreignText(lang).checkout.priceChanged;
   if (message.includes("마감") || message.includes("예약할 수 없는 시간")) return E.slotTaken;
   if (message.includes("지난 시간")) return E.past;
   if (message.includes("휴진")) return E.closed;

@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/business";
+import { foreignDepositUsd, isForeign } from "@/lib/i18n/patient";
 
 type Lang = "ko" | "en" | "zh" | "ru";
 
@@ -118,7 +119,7 @@ export function ClinicJsonLd({ lang, consultFeeKrw = 50000 }: { lang: Lang; cons
         medicalSpecialty: "PlasticSurgery",
         knowsAbout: t.know,
         availableService: t.svc.map((name) => ({ "@type": "MedicalProcedure", name, procedureType: "https://schema.org/SurgicalProcedure" })),
-        makesOffer: { "@type": "Offer", name: t.offer, price: consultFeeKrw, priceCurrency: "KRW", url },
+        makesOffer: { "@type": "Offer", name: t.offer, price: isForeign(lang) ? foreignDepositUsd(lang) : consultFeeKrw, priceCurrency: isForeign(lang) ? "USD" : "KRW", url },
         potentialAction: {
           "@type": "ReserveAction",
           name: t.reserve,

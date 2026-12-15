@@ -17,6 +17,8 @@ type Body = {
   lang?: string;
   date?: string; // YYYY-MM-DD
   time?: string; // HH:mm
+  displayedAmount?: number;
+  displayedCurrency?: string;
 };
 
 /**
@@ -57,7 +59,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "예약 일시가 올바르지 않습니다." }, { status: 400 });
   }
 
-  const result = await createPendingReservation({ name, phone, date, time, lang, email });
+  const result = await createPendingReservation({ name, phone, date, time, lang, email, displayedAmount: body.displayedAmount, displayedCurrency: body.displayedCurrency });
   if (!result.ok) {
     return NextResponse.json({ error: intl ? bookingErrorText(lang, result.error) : result.error }, { status: result.status });
   }
