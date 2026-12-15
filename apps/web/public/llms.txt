@@ -11,10 +11,10 @@
 - 전화 / Phone: 02-512-9300 (+82-2-512-9300)
 
 ## 상담 예약 / Booking
-- [한국어 상담 예약](https://booking.parkdongman.com/): 시술 안내 영상 시청, 일정 선택, 온라인 상담 예약 (상담료 50,000원, 예약 시 결제)
-- [English — Book a consultation](https://booking.parkdongman.com/en): consultation fee KRW 50,000, paid at booking
-- [中文 — 预约咨询](https://booking.parkdongman.com/zh): 咨询费 50,000韩元，预约时支付
-- [Русский — Запись на консультацию](https://booking.parkdongman.com/ru): стоимость консультации 50 000 вон, оплата при записи
+- [한국어 상담 예약](https://booking.parkdongman.com/): 시술 안내 영상 시청, 일정 선택, 온라인 상담 예약 (상담비는 예약 화면의 관리자 설정 금액, KRW 결제)
+- [English — Book a consultation](https://booking.parkdongman.com/en): consultation fee USD 50, paid at booking
+- [中文 — 预约咨询](https://booking.parkdongman.com/zh): 面诊费 50 美元，预约时支付
+- [Русский — Запись на консультацию](https://booking.parkdongman.com/ru): стоимость консультации 50 USD, оплата при записи
 
 ## 병원 홈페이지 / Clinic website
 - [한국어](https://parkdongman.com/): 병원 소개, 의료진, 진료안내, 오시는 길, 안면거상 FAQ

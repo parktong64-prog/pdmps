@@ -25,7 +25,7 @@ export default function EnPrivacyPage() {
         </p>
       </Section>
       <Section title="2. Purpose of collection and use">
-        <p>· Receiving and confirming consultation bookings and confirming deposit payments</p>
+        <p>· Receiving and confirming consultation bookings and confirming consultation fee payments</p>
         <p>· Contacting you about your booking and schedule (by email, phone or message)</p>
         <p>· Analyzing usage statistics and improving the Service</p>
       </Section>
@@ -45,7 +45,7 @@ export default function EnPrivacyPage() {
       </Section>
       <Section title="4. Processors and transfers outside Korea">
         <p>To provide the Service smoothly, the Clinic entrusts the following tasks to third parties:</p>
-        <p>· Toss Payments: processing of the booking deposit payment (overseas payments may be routed through PayPal)</p>
+        <p>· Toss Payments: processing of the consultation fee payment (overseas payments may be routed through PayPal)</p>
         <p>
           · Supabase, Vercel: data storage and website operation (these providers may use servers outside Korea, and your
           information may be transferred and stored there)
