@@ -129,7 +129,7 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
           <h1 className="mb-1.5 font-[family-name:var(--font-display)] text-[1.7rem] font-bold">
             {intl ? E.title : "수술 방법 안내"}
           </h1>
-          <p className={`text-sm text-[var(--ink-soft)] ${intl ? "leading-[1.5]" : "leading-[1.65]"}`}>
+          <p className={`text-sm text-[var(--ink-soft)] ${intl ? "leading-[1.5]" : "leading-[1.65] break-keep"}`}>
             {intl
               ? E.lead
               : "Face Lift(안면거상술)가 어떤 과정으로 진행되는지 미리 확인하세요. 실제 시술 범위와 방법은 방문 상담에서 원장이 진단 후 최종 결정합니다."}
@@ -146,8 +146,9 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
                 { v: "당일 귀가", l: "입원 여부" },
               ]
           ).map((f) => (
-            <div key={f.l} className={`bg-[var(--card-bg)] px-2.5 text-center ${intl ? "py-2.5" : "py-3.5"}`}>
-              <div className={`font-[family-name:var(--font-mono-kr)] font-semibold ${intl ? "text-[0.8rem] leading-tight" : "text-[1.05rem]"}`}>{f.v}</div>
+            <div key={f.l} className={`bg-[var(--card-bg)] text-center ${intl ? "px-2.5 py-2.5" : "px-1.5 py-3.5"}`}>
+              {/* 한국어: 3칸이 좁은 휴대폰에서도 "수면·국소", "당일 귀가"가 중간에 꺾이지 않도록 한 줄 고정 + 화면 폭에 맞춰 글자 크기 조절 */}
+              <div className={`font-[family-name:var(--font-mono-kr)] font-semibold ${intl ? "text-[0.8rem] leading-tight" : "text-[clamp(0.8rem,4.4vw,1.05rem)] leading-tight whitespace-nowrap"}`}>{f.v}</div>
               <div className="mt-1 text-[0.66rem] text-[var(--ink-soft)]">{f.l}</div>
             </div>
           ))}
@@ -248,11 +249,11 @@ export default function ConsultClient({ video, lang = "ko" }: { video: VideoInfo
           <button
             type="button"
             onClick={() => router.push(localePath(lang, "/consult/steps"))}
-            className={`rounded-[11px] bg-[var(--accent)] px-3 py-[22px] text-center font-bold leading-tight tracking-wide text-white transition-[filter,opacity] hover:brightness-[1.06] ${lang === "ru" ? "text-[1.15rem]" : intl ? "text-[1.35rem]" : "text-[1.7rem]"}`}
+            className={`rounded-[11px] bg-[var(--accent)] px-3 py-[22px] text-center font-bold leading-tight tracking-wide text-white transition-[filter,opacity] hover:brightness-[1.06] ${lang === "ru" ? "text-[1.15rem]" : intl ? "text-[1.35rem]" : "text-[clamp(1.05rem,5.8vw,1.7rem)] whitespace-nowrap"}`}
           >
             {intl ? E.next : "다음 · 진행 과정 보기"}
           </button>
-          <span className="text-center text-[0.72rem] font-bold text-[var(--ink)]">
+          <span className={`text-center text-[0.72rem] font-bold text-[var(--ink)] ${intl ? "" : "break-keep text-balance"}`}>
             {watched
               ? intl
                 ? E.nextHintWatched
