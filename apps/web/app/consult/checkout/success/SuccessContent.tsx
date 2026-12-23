@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { confirmTossPayment } from "@/lib/payments/toss";
+import ClearCheckoutDraft from "../ClearCheckoutDraft";
 import { foreignText, isForeign, localePath, type Lang } from "@/lib/i18n/patient";
 
 export default async function SuccessContent({
@@ -27,6 +28,7 @@ export default async function SuccessContent({
 
   return (
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
+      <ClearCheckoutDraft lang={lang} />
       <div className="flex justify-center px-5 py-14">
         <div className="w-full max-w-[440px] rounded-[18px] border border-[var(--line)] bg-[var(--card-bg)] p-8 shadow-[0_24px_60px_-32px_rgba(42,31,34,0.35)]">
           <div className="py-3 text-center">

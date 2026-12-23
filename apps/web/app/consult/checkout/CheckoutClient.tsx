@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { loadTossPayments } from "@tosspayments/payment-sdk";
+import { loadCheckoutDraft, saveCheckoutDraft } from "@/lib/checkout/draft";
 import { foreignText, isForeign, localePath, foreignDepositLabel, foreignDepositUsd, FOREIGN_HELP_EMAIL, type Lang } from "@/lib/i18n/patient";
 
 type FieldErrors = { name?: string; email?: string; phone?: string; consent?: string };
@@ -46,6 +47,27 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+
+  // 결제 실패·취소·뒤로가기로 이 화면이 다시 열리면 직전에 입력한 인적사항을 복원한다.
+  // sessionStorage는 SSR에서 접근할 수 없어 마운트 후에만 읽는다. (동의 체크는 복원하지 않는다)
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    const draft = loadCheckoutDraft(lang);
+    if (draft) {
+      setName(draft.name);
+      setPhone(isForeign(lang) ? draft.phone : formatPhone(draft.phone));
+      setEmail(draft.email);
+    }
+    setDraftLoaded(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [lang]);
+
+  // 입력할 때마다 보관한다. 복원이 끝나기 전에는 저장하지 않아 빈 값으로 덮어쓰지 않는다.
+  useEffect(() => {
+    if (!draftLoaded) return;
+    saveCheckoutDraft(lang, { name, phone, email });
+  }, [draftLoaded, lang, name, phone, email]);
 
   function validate(): boolean {
     const next: FieldErrors = {};
