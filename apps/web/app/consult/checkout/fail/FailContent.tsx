@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { cancelPendingReservation } from "@/lib/payments/toss";
 import { foreignText, isForeign, localePath, FOREIGN_HELP_EMAIL, type Lang } from "@/lib/i18n/patient";
 
 const MESSAGE_BY_CODE: Record<string, string> = {
@@ -17,11 +16,9 @@ export default async function FailContent({
 }) {
   const intl = isForeign(lang);
   const E = foreignText(lang).fail;
-  const { code, message, orderId } = await searchParams;
+  const { code, message } = await searchParams;
 
-  if (orderId) {
-    await cancelPendingReservation(orderId);
-  }
+  // A fail URL is not verified PG evidence. Rendering it must not mutate an order.
 
   const enByCode: Record<string, string> = {
     PAY_PROCESS_CANCELED: E.cancelled,
@@ -42,7 +39,7 @@ export default async function FailContent({
           <h1 className="mb-2 font-[family-name:var(--font-display)] text-[1.3rem] font-bold">{intl ? E.title : "예약이 완료되지 않았습니다"}</h1>
           <p className="mb-6 text-[0.86rem] leading-[1.6] text-[var(--ink-soft)]">{shown}</p>
           <p className="mb-6 text-[0.76rem] text-[var(--ink-soft)]">
-            {intl ? E.release : "선점했던 시간은 다시 예약 가능한 상태로 풀렸어요. 원하시면 다시 시도해주세요."}
+            {intl ? E.release : "이 화면만으로 결제·예약 취소 여부를 확인할 수 없습니다. 승인 또는 출금 내역이 있으면 다시 결제하지 말고 병원에 문의해주세요."}
           </p>
           <p className="mb-6 rounded-[10px] bg-[var(--accent-soft)] px-3.5 py-3 text-left text-[0.84rem] leading-[1.6] text-[var(--ink)]">
             {intl ? E.emailHelp : "결제가 계속 되지 않으면 성함, 연락처, 희망 일시를 이메일로 보내주세요. 예약을 도와드릴게요."}{" "}

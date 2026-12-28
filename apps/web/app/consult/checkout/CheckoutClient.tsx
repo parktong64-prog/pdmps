@@ -98,6 +98,10 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
     setPaying(true);
     setSubmitError(null);
     try {
+      // Validate/load the payment client before creating a hold.
+      const clientKey = process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY?.trim();
+      if (!clientKey) throw new Error(intl ? E.errPayConfig : "결제 설정이 올바르지 않습니다.");
+      const tossPayments = await loadTossPayments(clientKey);
       // 1) 슬롯을 잠깐 선점(pending_payment)하고 주문 정보를 받는다
       const res = await fetch("/api/reservations", {
         method: "POST",
@@ -112,9 +116,6 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
       }
 
       // 2) 토스페이먼츠 결제창으로 이동 (성공/실패 후 콜백 URL로 자동 리다이렉트됨)
-      const clientKey = process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY;
-      if (!clientKey) throw new Error(intl ? E.errPayConfig : "결제 설정이 올바르지 않습니다.");
-      const tossPayments = await loadTossPayments(clientKey);
       const origin = window.location.origin;
       if (intl) {
         // 해외 환자: 달러(USD) 예약금을 토스페이먼츠 해외간편결제(PayPal)로 결제한다.

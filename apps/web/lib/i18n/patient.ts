@@ -261,7 +261,7 @@ export const ENG = {
   fail: {
     title: "Your booking was not completed",
     lead: "The payment did not go through.",
-    release: "The time we held has been released. You are welcome to try again.",
+    release: "This page does not confirm that payment or reservation was cancelled. If you see a charge or approval, contact the clinic before paying again.",
     retry: "Book again",
     cancelled: "You cancelled the payment.",
     aborted: "A problem occurred during payment.",
