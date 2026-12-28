@@ -29,7 +29,7 @@ export type PendingReservationResult =
 /**
  * 결제 전 단계: 슬롯을 선점하고 reservations를 'pending_payment' 상태로 만든다.
  * 실제 결제 승인(confirmTossPayment)이 성공해야 'confirmed'로 바뀐다.
- * 결제 실패/이탈 시 cancelPendingReservation으로 되돌린다.
+ * 미승인 이탈 주문은 DB 만료 처리로 해제하고, 승인 시도 주문은 결과 확인까지 보존한다.
  */
 export async function createPendingReservation(input: PendingReservationInput): Promise<PendingReservationResult> {
   if (!process.env.TOSS_SECRET_KEY?.trim()) {
@@ -56,6 +56,12 @@ export async function createPendingReservation(input: PendingReservationInput): 
 
   const supabase = createAdminClient();
 
+  // Fail closed before writing patient/slot data if the matching migration is absent.
+  const { data: protocolVersion, error: protocolError } = await supabase.rpc("toss_confirmation_version");
+  if (protocolError || protocolVersion !== 1) {
+    return { ok: false, error: "예약 결제 시스템 점검 중입니다. 잠시 후 다시 시도해주세요.", status: 503 };
+  }
+
   const { data: procedure, error: procedureErr } = await supabase
     .from("procedures")
     .select("id, deposit_amount")
@@ -76,7 +82,10 @@ export async function createPendingReservation(input: PendingReservationInput): 
   }
 
   // 가격이 확인된 후에만 대기 슬롯을 정리하고 새 예약을 생성한다.
-  await expireStaleHeldReservations();
+  const cleanup = await expireStaleHeldReservations();
+  if (!cleanup.available) {
+    return { ok: false, error: "예약 결제 시스템 점검 중입니다. 잠시 후 다시 시도해주세요.", status: 503 };
+  }
 
   const { data: doctor, error: doctorErr } = await supabase
     .from("staff")
@@ -203,50 +212,24 @@ export async function createPendingReservation(input: PendingReservationInput): 
   };
 }
 
-/** 결제 실패/이탈 시 pending_payment 예약을 되돌린다 (슬롯 재오픈, 상담/예약 삭제). */
+/** 주문 생성 중 실패한 미승인 주문만 원자적으로 되돌린다. 실패 페이지에서는 호출하지 않는다. */
 export async function cancelPendingReservation(orderId: string) {
-  const supabase = createAdminClient();
-  const { data: reservation } = await supabase
-    .from("reservations")
-    .select("id, slot_id, consultation_id, status")
-    .eq("id", orderId)
-    .maybeSingle();
-  if (!reservation || reservation.status !== "pending_payment") return { ok: true };
-
-  // 먼저 결제 대기 스냅샷만 삭제한다. 승인된 결제 기록은 건드리지 않는다.
-  const { error: quoteErr } = await supabase.from("payments").delete()
-    .eq("reservation_id", reservation.id).eq("type", "deposit").eq("pg_provider", "toss").eq("status", "pending");
-  if (quoteErr) return { ok: false };
-  const { data: deleted, error: deleteErr } = await supabase.from("reservations").delete()
-    .eq("id", reservation.id).eq("status", "pending_payment").select("id");
-  if (deleteErr || !deleted?.length) return { ok: false };
-  await supabase.from("reservation_slots").update({ status: "open" }).eq("id", reservation.slot_id).eq("status", "held");
-  await supabase.from("consultations").delete().eq("id", reservation.consultation_id);
-  return { ok: true };
+  const { data, error } = await createAdminClient().rpc("cancel_unstarted_toss_reservation", {
+    p_order_id: orderId,
+    p_expired_only: false,
+  });
+  return { ok: !error && data === true };
 }
 
-/**
- * 결제 없이 방치된 pending_payment 예약(payment_deadline 경과)을 일괄 정리한다.
- * Vercel Hobby 플랜에서는 짧은 주기의 Cron Job을 쓸 수 없어서, 별도 배치 작업 대신
- * 예약 슬롯을 조회하는 시점(관리자 화면 로드, 새 예약 시도 등)마다 opportunistic하게
- * 호출해 만료된 홀드를 그때그때 풀어준다.
- */
-export async function expireStaleHeldReservations(): Promise<{ expired: number }> {
-  const supabase = createAdminClient();
-  const { data: stale } = await supabase
-    .from("reservations")
-    .select("id, slot_id, consultation_id")
-    .eq("status", "pending_payment")
-    .lt("payment_deadline", new Date().toISOString());
-
-  if (!stale || stale.length === 0) return { expired: 0 };
-
-  let expired = 0;
-  for (const r of stale) {
-    const result = await cancelPendingReservation(r.id);
-    if (result.ok) expired++;
+/** DB 크론과 동일한 5분 여유/승인 보호/잠금 규칙을 적용한다. */
+export async function expireStaleHeldReservations(): Promise<{ expired: number; available: boolean }> {
+  const { data, error } = await createAdminClient().rpc("expire_stale_pending_reservations");
+  if (error) {
+    // Do not log raw DB messages, order IDs, or patient data.
+    console.error("예약 만료 처리 실패", { code: error.code });
+    return { expired: 0, available: false };
   }
-  return { expired };
+  return { expired: typeof data === "number" ? data : 0, available: typeof data === "number" };
 }
 
 export type ConfirmResult =
@@ -272,105 +255,69 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
   if (!reservation) return { ok: false, error: "예약 정보를 찾을 수 없습니다." };
   const resLang = parseLang((reservation as { lang?: string }).lang);
   const isIntl = isForeign(resLang);
-  // 주문마다 신규 결제 대기 스냅샷(또는 기존 승인 기록)을 읽는다.
-  // 스냅샷이 없는 배포 전 해외 주문은 당시 가격(en/zh 200, ru 50)을 사용한다.
-  const { data: quote, error: quoteErr } = await supabase.from("payments")
-    .select("id, amount, currency, status, pg_transaction_id")
-    .eq("reservation_id", reservation.id).eq("type", "deposit").eq("pg_provider", "toss")
-    .in("status", ["pending", "paid"]).maybeSingle();
-  if (quoteErr) return { ok: false, error: "결제 정보 확인에 실패했습니다." };
-  const expectedCurrency = isIntl ? "USD" : "KRW";
-  const legacyUsd = resLang === "ru" ? 50 : 200;
-  const expectedAmount = quote ? Number(quote.amount) : (isIntl ? legacyUsd : undefined);
-  if (!Number.isSafeInteger(params.amount) || params.amount <= 0 ||
-      (expectedAmount !== undefined && params.amount !== expectedAmount) ||
-      (quote && quote.currency !== expectedCurrency) ||
-      (quote?.status === "paid" && quote.pg_transaction_id !== params.paymentKey)) {
+  if (!Number.isSafeInteger(params.amount) || params.amount <= 0 || !params.paymentKey) {
     return { ok: false, error: "Invalid payment amount or order." };
   }
-  // 알림(이메일·알림톡)은 '방금 새로 확정된' 경우에만 보낸다 — 아래에서 이 요청이
-  // 실제로 결제를 승인한 최초 호출인지 표시해둔다. 그렇지 않으면 성공 페이지를
-  // 새로고침하거나 토스 콜백이 중복으로 와도 매번 알림톡이 다시 나간다.
+  const expectedCurrency = isIntl ? "USD" : "KRW";
+  const rpcParams = {
+    p_order_id: params.orderId,
+    p_payment_key: params.paymentKey,
+    p_amount: params.amount,
+    p_currency: expectedCurrency,
+  };
+  // This transaction must commit before any PG request. Concurrent callbacks
+  // receive 'lookup', never a second approval; expiration cannot remove a claim.
+  const { data: action, error: claimError } = await supabase.rpc("begin_toss_confirmation", rpcParams);
+  if (claimError || !["confirm", "lookup", "paid", "confirmed"].includes(action)) {
+    return { ok: false, error: "예약·결제 정보를 확인할 수 없습니다. 다시 결제하지 말고 병원에 문의해주세요." };
+  }
   let justConfirmed = false;
-  if (reservation.status === "confirmed") {
-    // 이미 확정 처리된 요청(중복 콜백 등) — 성공으로 응답
-  } else if (reservation.status !== "pending_payment") {
-    return { ok: false, error: "이미 처리되었거나 만료된 예약입니다." };
-  } else {
-    let confirmedKey = params.paymentKey;
-    if (quote?.status !== "paid") {
+  if (action !== "confirmed") {
+    if (action !== "paid") {
       const headers = {
         "Content-Type": "application/json",
         Authorization: `Basic ${Buffer.from(`${secretKey}:`).toString("base64")}`,
       };
-      const res = await fetch("https://api.tosspayments.com/v1/payments/confirm", {
-        method: "POST",
-        headers,
-        body: JSON.stringify(params),
-      });
-      // 이전 승인은 성공했으나 로컬 DB 저장이 중단된 경우, 결제 조회에서
-      // 동일 주문의 승인 완료가 확인되는 경우에만 다시 확정 처리한다.
-      let payment = await res.json().catch(() => null);
-      if (!res.ok) {
-        const lookup = await fetch(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(params.paymentKey)}`, { headers });
-        if (!lookup.ok) return { ok: false, error: payment?.message || "결제 승인에 실패했습니다." };
-        payment = await lookup.json().catch(() => null);
+      let payment: { orderId?: string; paymentKey?: string; status?: string; totalAmount?: number; currency?: string } | null = null;
+      // A network exception may mean the PG already approved. Keep the claim
+      // and reconcile with a read; never release a reservation based on timeout.
+      if (action === "confirm") {
+        try {
+          const response = await fetch("https://api.tosspayments.com/v1/payments/confirm", {
+            method: "POST",
+            headers: { ...headers, "Idempotency-Key": `pdmps-confirm-${params.orderId}` },
+            body: JSON.stringify(params),
+            cache: "no-store",
+            signal: AbortSignal.timeout(15000),
+          });
+          if (response.ok) payment = await response.json();
+        } catch {
+          // Fall through to the read-only PG lookup below.
+        }
+      }
+      if (!payment) {
+        try {
+          const lookup = await fetch(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(params.paymentKey)}`, {
+            headers, cache: "no-store", signal: AbortSignal.timeout(10000),
+          });
+          if (lookup.ok) payment = await lookup.json();
+        } catch {
+          // Unknown remains protected, including authentication/transport errors.
+        }
       }
       if (payment?.orderId !== params.orderId || payment?.paymentKey !== params.paymentKey ||
           payment?.status !== "DONE" || payment?.totalAmount !== params.amount ||
           payment?.currency !== expectedCurrency) {
-        return { ok: false, error: "결제 승인 정보가 일치하지 않습니다. 병원에 문의해주세요." };
-      }
-      confirmedKey = payment.paymentKey;
-      if (quote) {
-        const { data: updatedPayment, error: paymentErr } = await supabase.from("payments")
-          .update({ pg_transaction_id: confirmedKey, status: "paid", paid_at: new Date().toISOString() })
-          .eq("id", quote.id).eq("status", "pending").select("id");
-        if (paymentErr || !updatedPayment?.length) {
-          // 동시 콜백이 먼저 정상적으로 기록한 경우만 계속 진행한다.
-          const { data: saved } = await supabase.from("payments").select("status, pg_transaction_id, amount, currency").eq("id", quote.id).maybeSingle();
-          if (saved?.status !== "paid" || saved.pg_transaction_id !== confirmedKey || Number(saved.amount) !== params.amount || saved.currency !== expectedCurrency) {
-            return { ok: false, error: "결제 기록 처리에 실패했습니다. 병원에 문의해주세요." };
-          }
-        }
+        return { ok: false, error: "결제 결과를 확인 중입니다. 중복 결제하지 말고 병원에 문의해주세요." };
       }
     }
-
-    // status='pending_payment' 조건을 업데이트 자체에 걸어 원자적으로(compare-and-swap)
-    // 처리한다. 토스 웹훅과 브라우저 리다이렉트가 거의 동시에 들어와도 실제로 행을
-    // pending_payment→confirmed로 바꾼 요청만 아래 부수효과(슬롯 예약·결제 기록·알림)를
-    // 수행하게 되어, 경쟁 상태에서 알림톡이 중복 발송되는 걸 막는다.
-    const { data: updated, error: updateErr } = await supabase
-      .from("reservations")
-      .update({ status: "confirmed", confirmed_at: new Date().toISOString() })
-      .eq("id", reservation.id)
-      .eq("status", "pending_payment")
-      .select("id");
-    if (updateErr) return { ok: false, error: "예약 확정 처리에 실패했습니다." };
-
-    if (updated && updated.length > 0) {
-      await supabase.from("reservation_slots").update({ status: "booked" }).eq("id", reservation.slot_id);
-
-      // 배포 이전의 주문에는 pending 스냅샷이 없으므로 기존 경로로 기록한다.
-      if (!quote) {
-        const { error: paymentErr } = await supabase.from("payments").insert({
-          reservation_id: reservation.id,
-          type: "deposit",
-          amount: params.amount,
-          currency: expectedCurrency,
-          pg_provider: "toss",
-          pg_transaction_id: confirmedKey,
-          status: "paid",
-          refundable: false,
-          paid_at: new Date().toISOString(),
-        });
-        if (paymentErr) return { ok: false, error: "결제 기록 처리에 실패했습니다. 병원에 문의해주세요." };
-      }
-
-      justConfirmed = true;
+    // Payment, reservation and slot are one transaction. Zero updated rows are
+    // never treated as successful confirmation of a deleted/cancelled order.
+    const { data: finalized, error: finishError } = await supabase.rpc("finish_toss_confirmation", rpcParams);
+    if (finishError || typeof finalized !== "boolean") {
+      return { ok: false, error: "결제 후 예약 확정 처리가 완료되지 않았습니다. 다시 결제하지 말고 병원에 문의해주세요." };
     }
-    // updated가 비어 있으면 동시에 들어온 다른 요청이 먼저 확정 처리를 마친 것 —
-    // 이미 확정된 요청과 동일하게 취급하고(justConfirmed=false) 성공으로 응답한다.
+    justConfirmed = finalized;
   }
 
   const slot = reservation.reservation_slots as unknown as { start_at: string } | { start_at: string }[] | null;

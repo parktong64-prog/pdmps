@@ -1,6 +1,7 @@
-// Local model/integration test of actual patient.ts and toss.ts, with all external
-// modules, DB and PG calls replaced by in-memory doubles. Node 24+ only.
+// Actual app code + actual migration in disposable PGlite. PG and notifications
+// are mocked. No live data, real charges, or multi-session lock testing.
 import assert from 'node:assert/strict';
+import {db,client,reset,scalar} from './payment-db.mjs';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -30,80 +31,92 @@ try{
  await writeFile(join(dir,'stubs.mjs'),stubs);
  await build('payments/toss.ts','toss.mjs',[[/import "server-only";/g,''],[/"@\/lib\/(supabase\/admin|booking|notifications\/email|notifications\/alimtalk)"/g,'"./stubs.mjs"'],[/"@\/lib\/i18n\/patient"/g,'"./patient.mjs"']]);
  const {foreignDepositUsd,foreignDepositLabel,foreignText}=await import(pathToFileURL(join(dir,'patient.mjs')));
- const {createPendingReservation,confirmTossPayment,cancelPendingReservation}=await import(pathToFileURL(join(dir,'toss.mjs')));
+ const {createPendingReservation,confirmTossPayment,cancelPendingReservation,expireStaleHeldReservations}=await import(pathToFileURL(join(dir,'toss.mjs')));
  process.env.TOSS_SECRET_KEY='mock-only';
- let tables,id,pgCalls;
- function reset(amount=50000){
-  id=0;pgCalls=0;
-  tables={procedures:[{id:'proc',deposit_amount:amount,is_active:true}],staff:[{id:'doc',role:'doctor',is_active:true}],patients:[],consultations:[],reservation_slots:[],reservations:[],payments:[],notifications:[],admin_alerts:[]};
- }
- class Q {
-  constructor(table){this.table=table;this.filters=[];this.op='select';this.returning=false;}
-  eq(k,v){this.filters.push(x=>x[k]===v);return this}
-  in(k,v){this.filters.push(x=>v.includes(x[k]));return this}
-  lt(k,v){this.filters.push(x=>x[k]<v);return this}
-  limit(n){this.lim=n;return this}
-  select(){this.returning=true;return this}
-  insert(v){this.op='insert';this.payload=v;return this}
-  upsert(v){this.op='insert';this.payload=v;return this}
-  update(v){this.op='update';this.payload=v;return this}
-  delete(){this.op='delete';return this}
-  single(){this.singular=true;return this}
-  maybeSingle(){this.singular=true;return this}
-  run(){
-   let rows=tables[this.table].filter(x=>this.filters.every(f=>f(x)));
-   if(this.lim)rows=rows.slice(0,this.lim);
-   if(this.op==='insert'){rows=[{id:'id'+(++id),...this.payload}];tables[this.table].push(...rows);}
-   if(this.op==='update')rows.forEach(x=>Object.assign(x,this.payload));
-   if(this.op==='delete'){
-    if(this.table==='reservations'&&rows.some(x=>tables.payments.some(p=>p.reservation_id===x.id)))return {data:null,error:{message:'FK prevents deletion'}};
-    tables[this.table]=tables[this.table].filter(x=>!rows.includes(x));
-   }
-   const result=rows.map(x=>({...x}));
-   if(this.singular&&result.length>1)return {data:null,error:{message:'multiple rows'}};
-   return {data:this.singular?(result[0]??null):result,error:null};
-  }
-  then(resolve,reject){return Promise.resolve(this.run()).then(resolve,reject)}
- }
- globalThis.__mockDB={from:t=>new Q(t)};
- globalThis.fetch=async(url,opts)=>{
-  assert.equal(url,'https://api.tosspayments.com/v1/payments/confirm');pgCalls++;
-  const p=JSON.parse(opts.body);
-  const reservation=tables.reservations.find(r=>r.id===p.orderId);
-  return {ok:true,json:async()=>({...p,totalAmount:p.amount,currency:reservation.lang==='ko'?'KRW':'USD',status:'DONE'})};
- };
- const input=(lang,amount,currency)=>({name:'Fake',phone:'010-0000-0000',email:'fake@example.invalid',date:'2099-01-01',time:'13:00',lang,displayedAmount:amount,displayedCurrency:currency});
- for(const fee of [50000,70000,100000]){
-  for(const lang of ['ko','en','zh','ru']){
-   reset(fee);const amount=lang==='ko'?fee:50;const currency=lang==='ko'?'KRW':'USD';
-   if(lang!=='ko'){
-    check(foreignDepositUsd(lang)===50,'foreign price');check(foreignDepositLabel(lang,{usdSuffix:true})==='$50 USD','foreign label');
-    check(foreignText(lang).checkout.payButton(50).includes('50'),'foreign pay button');
-   }
+ globalThis.__mockDB=client;
+ let pgCalls=0, lookupCalls=0, pgMode='ok', pgPaid=null;
+ const input=(lang,amount,currency)=>({name:'Synthetic test',phone:'010-0000-0000',email:'test@example.invalid',date:'2099-01-01',time:'13:00',lang,displayedAmount:amount,displayedCurrency:currency});
+ const rows=async table=>(await db.query(`select * from ${table}`)).rows;
+ async function fresh(fee=50000){await reset(fee);pgCalls=0;lookupCalls=0;pgMode='ok';pgPaid=null;}
+ const order=async(lang='ko',amount=50000,currency='KRW')=>{
    const result=await createPendingReservation(input(lang,amount,currency));
-   check(result.ok&&result.amount===amount&&result.currency===currency,'request amount');
-   check(tables.payments.length===1&&tables.payments[0].status==='pending'&&tables.payments[0].amount===amount,'saved quote');
-   let wrong=await confirmTossPayment({paymentKey:'fake-pg',orderId:result.orderId,amount:amount+1});
-   check(!wrong.ok&&pgCalls===0,'reject amount before PG');
-   tables.procedures[0].deposit_amount=90000; // changed settings do not change quote
-   let ok=await confirmTossPayment({paymentKey:'fake-pg',orderId:result.orderId,amount});
-   check(ok.ok&&pgCalls===1&&tables.payments.length===1&&tables.payments[0].status==='paid','paid exactly once');
-   ok=await confirmTossPayment({paymentKey:'fake-pg',orderId:result.orderId,amount});
-   check(ok.ok&&pgCalls===1,'idempotent replay');
-  }
+   check(result.ok,'create order'); return result;
+ };
+ const approve=r=>confirmTossPayment({paymentKey:'synthetic-key',orderId:r.orderId,amount:r.amount});
+ globalThis.fetch=async(url,options)=>{
+   if(options.method==='POST') {
+     assert.equal(url,'https://api.tosspayments.com/v1/payments/confirm'); pgCalls++;
+     const p=JSON.parse(options.body);
+     const reservation=(await rows('reservations'))[0];
+     check(!!reservation.payment_confirmation_started_at&&reservation.payment_deadline===null,'durable claim before PG');
+     check((await expireStaleHeldReservations()).expired===0,'expiry during approval preserves order');
+     check(!(await cancelPendingReservation(p.orderId)).ok,'explicit cleanup cannot remove approving order');
+     check(options.headers['Idempotency-Key']===`pdmps-confirm-${p.orderId}`,'stable PG idempotency key');
+     pgPaid={...p,totalAmount:p.amount,currency:reservation.lang==='ko'?'KRW':'USD',status:'DONE'};
+     if(pgMode==='unknown') {pgPaid=null;throw Error('synthetic timeout');}
+     if(pgMode==='timeout-paid')throw Error('synthetic lost response');
+     if(pgMode==='mismatch')return {ok:true,json:async()=>({...pgPaid,totalAmount:p.amount+1})};
+     return {ok:true,json:async()=>pgPaid};
+   }
+   assert.match(url,/^https:\/\/api\.tosspayments\.com\/v1\/payments\/synthetic-key$/);
+   lookupCalls++;
+   return pgPaid?{ok:true,json:async()=>pgPaid}:{ok:false,json:async()=>({code:'UNAUTHORIZED_KEY'})};
+ };
+ for(const fee of [50000,70000,100000])for(const lang of ['ko','en','zh','ru']){
+   await fresh(fee);const amount=lang==='ko'?fee:50;const currency=lang==='ko'?'KRW':'USD';
+   if(lang!=='ko'){
+     check(foreignDepositUsd(lang)===50,'foreign price');
+     check(foreignDepositLabel(lang,{usdSuffix:true})==='$50 USD','foreign label');
+     check(foreignText(lang).checkout.payButton(50).includes('50'),'pay button price');
+   }
+   const r=await order(lang,amount,currency);
+   check((await rows('payments'))[0].amount===amount,'persisted quote');
+   check(!(await confirmTossPayment({paymentKey:'synthetic-key',orderId:r.orderId,amount:amount+1})).ok&&pgCalls===0,'bad amount rejected before PG');
+   await db.exec('update procedures set deposit_amount=90000');
+   check((await approve(r)).ok&&pgCalls===1,'original quote approved');
+   check((await rows('payments'))[0].status==='paid'&&(await rows('reservations'))[0].status==='confirmed'&&(await rows('reservation_slots'))[0].status==='booked','atomic paid/confirmed/booked');
+   check((await approve(r)).ok&&pgCalls===1,'idempotent replay without approval');
+   check(!(await confirmTossPayment({paymentKey:'another-key',orderId:r.orderId,amount})).ok,'different replay key rejected');
  }
- reset();let stale=await createPendingReservation(input('en',200,'USD'));
- check(!stale.ok&&stale.status===409&&tables.reservations.length===0,'stale UI');
- reset(70000);stale=await createPendingReservation(input('ko',50000,'KRW'));
- check(!stale.ok&&stale.status===409&&tables.reservations.length===0,'admin changed fee');
- reset();const old={id:'legacy',status:'pending_payment',lang:'en',slot_id:'slot',consultation_id:'consult',patient_id:'patient'};
- tables.reservations.push(old);
- const wrong=await confirmTossPayment({paymentKey:'legacy-key',orderId:'legacy',amount:50});
- check(!wrong.ok&&pgCalls===0,'old USD 200 not treated as 50');
- const legacy=await confirmTossPayment({paymentKey:'legacy-key',orderId:'legacy',amount:200});
- check(legacy.ok&&tables.payments[0].amount===200,'old USD 200 approved at original value in mock');
- reset();const result=await createPendingReservation(input('zh',50,'USD'));
- check(result.ok,'new order for cancellation');await cancelPendingReservation(result.orderId);
- check(tables.payments.length===0&&tables.reservations.length===0&&tables.reservation_slots[0].status==='open','pending-only cleanup');
- console.log(count+' assertions passed; DB/PG/network calls mocked, no production data.');
-}finally{delete process.env.TOSS_SECRET_KEY;delete globalThis.__mockDB;await rm(dir,{recursive:true,force:true});}
+ await fresh();check(!(await createPendingReservation(input('en',200,'USD'))).ok&&(await rows('reservations')).length===0,'stale displayed fee');
+ await fresh();delete process.env.TOSS_SECRET_KEY;
+ check(!(await createPendingReservation(input('ko',50000,'KRW'))).ok&&(await rows('reservations')).length===0,'missing secret creates no hold');process.env.TOSS_SECRET_KEY='mock-only';
+ await fresh();const originalRpc=client.rpc;
+ client.rpc=async()=>({data:null,error:{code:'PGRST202'}});
+ check(!(await createPendingReservation(input('ko',50000,'KRW'))).ok&&(await rows('patients')).length===0&&(await rows('reservation_slots')).length===0,'missing migration creates no patient or hold');
+ client.rpc=originalRpc;
+ await fresh();let r=await order();
+ await db.exec("update reservations set payment_deadline=now()-interval '4 minutes'");
+ check((await expireStaleHeldReservations()).expired===0,'same five-minute grace in app');
+ await db.exec("update reservations set payment_deadline=now()-interval '6 minutes'");
+ check((await expireStaleHeldReservations()).expired===1,'stale unattempted order expires');
+ check((await rows('payments')).length===0&&(await rows('reservations')).length===0&&(await rows('consultations')).length===0&&(await rows('reservation_slots'))[0].status==='open','complete cleanup');
+ check(!(await approve(r)).ok&&pgCalls===0,'expired callback never charges or reports success');
+ await fresh();r=await order();pgMode='unknown';
+ check(!(await approve(r)).ok&&pgCalls===1&&lookupCalls===1,'unknown response is not success');
+ check((await expireStaleHeldReservations()).expired===0&&(await rows('reservations')).length===1,'unknown response survives cleanup');
+ check(!(await approve(r)).ok&&pgCalls===1&&lookupCalls===2,'unknown retry only reads PG');
+ for(const sql of ["delete from payments", "delete from reservations", "update reservations set status='cancelled'", "update reservation_slots set status='open'", "update reservation_slots set status='blocked'", "update reservations set payment_confirmation_started_at=null"]){
+   await assert.rejects(()=>db.exec(sql),/Payment reconciliation required/);count++;
+ }
+ await fresh();r=await order();pgMode='timeout-paid';
+ check((await approve(r)).ok&&pgCalls===1&&lookupCalls===1,'lost approval response recovered by lookup');
+ await fresh();r=await order();pgMode='mismatch';
+ check(!(await approve(r)).ok&&(await rows('payments'))[0].status==='pending','mismatched PG evidence stays protected');
+ await fresh();r=await order();
+ await db.exec("create function test_fail_slot() returns trigger language plpgsql as $$ begin if new.status='booked' then raise exception 'Synthetic storage failure'; end if; return new; end; $$; create trigger test_fail_slot before update on reservation_slots for each row execute function test_fail_slot();");
+ check(!(await approve(r)).ok,'local finalization failure is not success');
+ check((await rows('payments'))[0].status==='pending'&&(await rows('reservations'))[0].status==='pending_payment'&&(await rows('reservation_slots'))[0].status==='held','all finalization writes rolled back');
+ await db.exec('drop trigger test_fail_slot on reservation_slots; drop function test_fail_slot()');
+ check((await approve(r)).ok&&pgCalls===1&&lookupCalls===1,'retry reconciles saved PG approval');
+ await fresh();r=await order();await db.exec('delete from payments');
+ check(!(await approve(r)).ok&&pgCalls===0,'missing legacy quote is not guessed');
+ await fresh();r=await order();
+ check((await cancelPendingReservation(r.orderId)).ok&&(await rows('reservation_slots'))[0].status==='open','unstarted construction failure rollback');
+ const fn="public.begin_toss_confirmation(uuid,text,integer,text)";
+ check(await scalar("select has_function_privilege('service_role',$1,'execute')",[fn]),'service RPC permission');
+ for(const role of ['anon','authenticated'])check(!await scalar('select has_function_privilege($1,$2,\'execute\')',[role,fn]),'public cannot approve');
+ console.log(`${count} assertions passed: app + PostgreSQL migration (PGlite); PG/messages mocked; no live data. Multi-session concurrency and deployed schema remain separate gates.`);
+}finally{
+ delete process.env.TOSS_SECRET_KEY;delete globalThis.__mockDB;await db.close();await rm(dir,{recursive:true,force:true});
+}
