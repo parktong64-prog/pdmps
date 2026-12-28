@@ -32,6 +32,9 @@ export type PendingReservationResult =
  * 결제 실패/이탈 시 cancelPendingReservation으로 되돌린다.
  */
 export async function createPendingReservation(input: PendingReservationInput): Promise<PendingReservationResult> {
+  if (!process.env.TOSS_SECRET_KEY?.trim()) {
+    return { ok: false, error: "결제 설정이 올바르지 않습니다.", status: 503 };
+  }
   const { name, phone, date, time } = input;
   const lang = parseLang(input.lang);
   const intl = isForeign(lang);
@@ -255,7 +258,7 @@ export type ConfirmResult =
 
 /** Toss 결제 승인 API를 호출하고, 성공하면 예약을 확정 상태로 전환한다. */
 export async function confirmTossPayment(params: { paymentKey: string; orderId: string; amount: number }): Promise<ConfirmResult> {
-  const secretKey = process.env.TOSS_SECRET_KEY;
+  const secretKey = process.env.TOSS_SECRET_KEY?.trim();
   if (!secretKey) return { ok: false, error: "결제 설정이 올바르지 않습니다." };
 
   const supabase = createAdminClient();

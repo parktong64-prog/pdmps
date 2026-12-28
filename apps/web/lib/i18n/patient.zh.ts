@@ -168,7 +168,7 @@ export const ZH: ForeignText = {
   fail: {
     title: "预约未完成",
     lead: "付款未成功。",
-    release: "为您保留的时间已释放，欢迎重新尝试。",
+    release: "此页面不能确认付款或预约已取消。如有扣款或支付成功记录，请勿重复付款，请先联系诊所。",
     retry: "重新预约",
     cancelled: "您已取消付款。",
     aborted: "付款过程中出现问题。",
