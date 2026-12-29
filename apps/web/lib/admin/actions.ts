@@ -287,10 +287,11 @@ export async function cancelReservationSlot(dateStr: string, time: string) {
   const resvList = Array.isArray(resv) ? resv : resv ? [resv] : [];
   const reservation = resvList.find((r) => r.status !== "cancelled");
   if (reservation) {
-    await supabase
+    const { error: cancelError } = await supabase
       .from("reservations")
       .update({ status: "cancelled", cancel_reason: "관리자 취소" })
       .eq("id", reservation.id);
+    if (cancelError) return { ok: false, error: "예약을 취소하지 못했습니다. 결제 승인·대사 진행 여부를 확인해주세요." };
     // 취소된 건은 상담 관리 목록에서 바로 숨긴다 (데이터는 보관함에 남는다).
     await supabase
       .from("consultations")
@@ -298,8 +299,8 @@ export async function cancelReservationSlot(dateStr: string, time: string) {
       .eq("id", reservation.consultation_id)
       .is("archived_at", null);
   }
-  await supabase.from("reservation_slots").update({ status: "open" }).eq("id", slot.id);
-  return { ok: true };
+  const { error: slotError } = await supabase.from("reservation_slots").update({ status: "open" }).eq("id", slot.id);
+  return slotError ? { ok: false, error: "예약 시간 해제에 실패했습니다. 결제 상태를 확인해주세요." } : { ok: true };
 }
 
 export async function blockSlot(dateStr: string, time: string) {
@@ -313,8 +314,9 @@ export async function blockSlot(dateStr: string, time: string) {
     .maybeSingle();
 
   if (existing) {
-    if (existing.status === "booked") return { ok: false, error: "이미 예약이 있는 슬롯입니다." };
-    await supabase.from("reservation_slots").update({ status: "blocked" }).eq("id", existing.id);
+    if (existing.status === "booked" || existing.status === "held") return { ok: false, error: "예약 또는 결제 대기 중인 슬롯입니다." };
+    const { data: blocked, error } = await supabase.from("reservation_slots").update({ status: "blocked" }).eq("id", existing.id).eq("status", "open").select("id");
+    if (error || (existing.status !== "blocked" && !blocked?.length)) return { ok: false, error: "시간 차단에 실패했습니다. 새로고침 후 확인해주세요." };
   } else {
     // procedures 테이블은 현재 단일 시술이므로 활성 시술 id를 조회해 넣는다.
     const { data: procedure } = await supabase.from("procedures").select("id").eq("is_active", true).limit(1).maybeSingle();
