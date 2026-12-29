@@ -1,8 +1,14 @@
 import { BUSINESS } from "@/lib/business";
 import { foreignText, type Lang } from "@/lib/i18n/patient";
+import SaveGuideImage from "./SaveGuideImage";
 
 const guides = {
   ko: {
+    save: "상담·주차 안내 이미지 저장",
+    saveHint: "공유 메뉴가 열리면 ‘이미지 저장’을 선택해 주세요.",
+    preview: "안내 이미지 보기",
+    hint: "아래 이미지를 길게 눌러 저장할 수도 있습니다.",
+    error: "이미지를 만들지 못했습니다. 화면을 캡처해 주세요.",
     title: "상담 준비사항",
     items: [
       ["질문과 요청사항", "궁금한 점과 원하시는 내용을 빠짐없이 자세히 메모해 오세요."],
@@ -19,6 +25,11 @@ const guides = {
     contact: "예약 변경 및 기타 문의",
   },
   en: {
+    save: "Save visit and parking guide as an image",
+    saveHint: "If the share menu opens, choose Save Image.",
+    preview: "View guide image",
+    hint: "You can also press and hold the image below to save it.",
+    error: "Could not create the image. Please take a screenshot.",
     title: "Preparing for your consultation",
     items: [
       ["Questions and requests", "Write down all your questions and what you would like to achieve in detail."],
@@ -35,6 +46,11 @@ const guides = {
     contact: "Booking changes and questions",
   },
   zh: {
+    save: "保存面诊及停车指南图片",
+    saveHint: "如弹出分享菜单，请选择“存储图像”。",
+    preview: "查看指南图片",
+    hint: "您也可以长按下方图片保存。",
+    error: "无法生成图片，请截屏保存。",
     title: "面诊前的准备",
     items: [
       ["问题和需求", "请提前详细记录所有想咨询的问题和您的具体需求。"],
@@ -51,6 +67,11 @@ const guides = {
     contact: "预约变更及其他咨询",
   },
   ru: {
+    save: "Сохранить памятку о визите и парковке",
+    saveHint: "Если откроется меню «Поделиться», выберите «Сохранить изображение».",
+    preview: "Посмотреть изображение",
+    hint: "Чтобы сохранить изображение, можно также нажать на него и удерживать.",
+    error: "Не удалось создать изображение. Сделайте снимок экрана.",
     title: "Подготовка к консультации",
     items: [
       ["Вопросы и пожелания", "Заранее подробно запишите все ваши вопросы и пожелания."],
@@ -68,11 +89,15 @@ const guides = {
   },
 } as const;
 
+export type Guide = (typeof guides)[Lang];
+
 export default function VisitGuide({ lang }: { lang: Lang }) {
   const guide = guides[lang];
-  const phone = lang === "ko" ? BUSINESS.phone : foreignText(lang).site.phone;
+  const clinic = lang === "ko" ? BUSINESS : foreignText(lang).site;
+  const phone = clinic.phone;
   return (
     <div className="my-5 space-y-5 border-y border-[var(--line)] py-5 text-left text-[0.88rem] leading-relaxed text-[var(--ink-soft)]">
+      <SaveGuideImage guide={guide} lang={lang} clinicName={clinic.name} phone={phone} />
       <section>
         <h2 className="mb-3 text-[1.12rem] font-bold text-[var(--ink)]">{guide.title}</h2>
         <ol className="space-y-3" role="list">
