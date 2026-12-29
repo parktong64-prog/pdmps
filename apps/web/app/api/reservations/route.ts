@@ -17,6 +17,7 @@ type Body = {
   lang?: string;
   date?: string; // YYYY-MM-DD
   time?: string; // HH:mm
+  noticeConfirmed?: boolean;
   displayedAmount?: number;
   displayedCurrency?: string;
 };
@@ -34,13 +35,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });
   }
 
+  const lang = parseLang(body?.lang);
+  const intl = isForeign(lang);
+  const E = foreignText(lang).checkout;
+  if (body?.noticeConfirmed !== true) {
+    return NextResponse.json(
+      { error: intl ? E.errNotice : "결제 전 최근 3개월 이내 수술·시술 관련 안내를 읽고 확인해주세요." },
+      { status: 400 },
+    );
+  }
+
   const name = body.name?.trim() ?? "";
   const phone = body.phone?.trim() ?? "";
   const date = body.date ?? "";
   const time = body.time ?? "";
-  const lang = parseLang(body.lang);
-  const intl = isForeign(lang);
-  const E = foreignText(lang).checkout;
   const email = body.email?.trim() ?? "";
 
   if (!name) return NextResponse.json({ error: intl ? E.errName : "이름을 입력해주세요." }, { status: 400 });

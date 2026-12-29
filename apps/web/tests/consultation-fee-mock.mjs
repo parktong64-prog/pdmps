@@ -10,7 +10,7 @@ const dir=await mkdtemp(join(tmpdir(),'pdmps-fees-'));
 const base=new URL('../lib/',import.meta.url);
 async function build(src,dst,transforms=[]){
  let s=await readFile(new URL(src,base),'utf8');
- s=stripTypeScriptTypes(s,{mode:'transform'});
+ s=stripTypeScriptTypes(s);
  for(const [a,b] of transforms)s=s.replace(a,b);
  await writeFile(join(dir,dst),s);
 }
@@ -73,6 +73,27 @@ try{
   return {ok:true,json:async()=>({...p,totalAmount:p.amount,currency:reservation.lang==='ko'?'KRW':'USD',status:'DONE'})};
  };
  const input=(lang,amount,currency)=>({name:'Fake',phone:'010-0000-0000',email:'fake@example.invalid',date:'2099-01-01',time:'13:00',lang,displayedAmount:amount,displayedCurrency:currency});
+ await writeFile(join(dir,'response.mjs'),'export const NextResponse = Response;');
+ await build('../app/api/reservations/route.ts','route.mjs',[
+  ['"next/server"','"./response.mjs"'],
+  ['"@/lib/payments/toss"','"./toss.mjs"'],
+  ['"@/lib/i18n/patient"','"./patient.mjs"'],
+ ]);
+ const {POST}=await import(pathToFileURL(join(dir,'route.mjs')));
+ for(const lang of ['ko','en','zh','ru']){
+  reset();
+  const data=lang==='ko'?input(lang,50000,'KRW'):input(lang,50,'USD');
+  const submit=noticeConfirmed=>POST(new Request('http://localhost/api/reservations',{
+   method:'POST',body:JSON.stringify({...data,noticeConfirmed}),
+  }));
+  for(const value of [undefined,false,null,'true',1]){
+   const response=await submit(value);
+   check(response.status===400 && !!(await response.json()).error,'explicit notice confirmation required');
+   check(id===0 && pgCalls===0,'no slot, order, or payment before confirmation');
+  }
+  const response=await submit(true);
+  check(response.ok && !!(await response.json()).orderId && tables.payments.length===1,'confirmed checkout creates one order');
+ }
  for(const fee of [50000,70000,100000]){
   for(const lang of ['ko','en','zh','ru']){
    reset(fee);const amount=lang==='ko'?fee:50;const currency=lang==='ko'?'KRW':'USD';
