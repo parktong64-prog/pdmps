@@ -1,21 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StatusPill, type StatusKey } from "@/lib/admin/status";
 import {
   getPatientsList,
   getPatientDetail,
+  revealPatientPhones,
   archivePatient,
   restorePatient,
-  type PatientListRow,
   type PatientDetail,
 } from "@/lib/admin/actions";
-
-function maskPhone(phone: string) {
-  const parts = phone.split("-");
-  if (parts.length !== 3) return phone;
-  return `${parts[0]}-****-${parts[2]}`;
-}
 
 const RES_STATUS_KEY: Record<PatientDetail["reservationList"][number]["status"], StatusKey> = {
   confirmed: "done",
@@ -33,34 +27,90 @@ const TABS: { key: Tab; label: string }[] = [
 
 export default function PatientsPage() {
   const [showArchived, setShowArchived] = useState(false);
-  const [patients, setPatients] = useState<PatientListRow[] | null>(null);
+  const [list, setList] = useState<Awaited<ReturnType<typeof getPatientsList>>>();
+  const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<PatientDetail | null>(null);
+  const [detail, setDetail] = useState<PatientDetail | null>();
   const [tab, setTab] = useState<Tab>("intake");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  function reloadList() {
-    getPatientsList({ includeArchived: showArchived }).then(setPatients);
+  const [phones, setPhones] = useState<Record<string, string> | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [phoneError, setPhoneError] = useState(false);
+  const phoneRequest = useRef(0);
+
+  function hidePhones() {
+    // 화면을 전환한 뒤 늦게 도착한 응답으로 번호가 다시 나타나지 않게 한다.
+    phoneRequest.current++;
+    setPhones(null);
+    setRevealing(false);
+    setPhoneError(false);
   }
 
-  useEffect(reloadList, [showArchived]);
+  async function togglePhones() {
+    if (phones || revealing) return hidePhones();
+    const request = ++phoneRequest.current;
+    setRevealing(true);
+    setPhoneError(false);
+    const scope = selectedId ? { patientId: selectedId } : showArchived ? "archived" : "active";
+    const result = await revealPatientPhones(scope).catch(() => null);
+    if (phoneRequest.current !== request) return;
+    setRevealing(false);
+    setPhones(result);
+    setPhoneError(!result);
+  }
+
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.hidden) hidePhones();
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    getPatientsList({ includeArchived: showArchived })
+      .catch(() => null)
+      .then((result) => {
+        if (current) setList(result);
+      });
+    return () => {
+      current = false;
+    };
+  }, [showArchived, revision]);
 
   useEffect(() => {
     if (!selectedId) return;
-    getPatientDetail(selectedId).then(setDetail);
+    let current = true;
+    getPatientDetail(selectedId)
+      .catch(() => null)
+      .then((result) => {
+        if (current) setDetail(result);
+      });
+    return () => {
+      current = false;
+    };
   }, [selectedId]);
 
   function openPatient(id: string) {
+    hidePhones();
     setSelectedId(id);
     setTab("intake");
     setConfirmingDelete(false);
   }
 
   function backToList() {
+    hidePhones();
     setSelectedId(null);
-    setDetail(null);
+    setDetail(undefined);
     setConfirmingDelete(false);
+  }
+
+  function reloadList() {
+    setList(undefined);
+    setRevision((v) => v + 1);
   }
 
   async function handleArchive() {
@@ -87,19 +137,47 @@ export default function PatientsPage() {
     }
   }
 
-  if (patients === null) {
+  if (list === null) {
+    return <div role="alert">환자 목록을 불러오지 못했습니다. 로그인 상태를 확인하고 다시 시도해 주세요.</div>;
+  }
+  if (list === undefined) {
     return <div className="py-10 text-center text-[0.84rem] text-[var(--ink-soft)]">불러오는 중…</div>;
   }
+
+  const patients = list.rows;
+  const canReveal = selectedId ? detail?.canRevealPhones : list.canRevealPhones && patients.length > 0;
+  const phoneToggle = canReveal && (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={togglePhones}
+        aria-pressed={!!phones}
+        className="rounded-full border border-[var(--accent)] bg-[var(--card-bg)] px-3 py-1.5 text-[0.74rem] font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-soft)] aria-pressed:bg-[var(--accent)] aria-pressed:text-white"
+      >
+        {revealing ? "전화번호 조회 취소" : phones ? "전화번호 숨기기" : "전화번호 전체 보기"}
+      </button>
+      {phoneError && (
+        <span role="alert" className="text-xs text-[var(--danger)]">
+          번호를 불러오지 못했습니다. 관리자 권한과 연결 상태를 확인해 주세요.
+        </span>
+      )}
+    </div>
+  );
 
   if (!selectedId) {
     return (
       <div>
-        <div className="mb-6 flex items-end justify-between">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-[family-name:var(--font-display)] text-[1.4rem] font-bold">환자 관리</h1>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {phoneToggle}
             <button
               type="button"
-              onClick={() => setShowArchived((v) => !v)}
+              onClick={() => {
+                hidePhones();
+                setList(undefined);
+                setShowArchived((v) => !v);
+              }}
               className={`rounded-full border px-3 py-1.5 text-[0.74rem] font-semibold transition-colors ${
                 showArchived
                   ? "border-[var(--accent)] bg-[var(--accent)] text-white"
@@ -142,7 +220,9 @@ export default function PatientsPage() {
                         </span>
                       )}
                     </td>
-                    <td className="border-b border-[var(--line)] px-2.5 py-3">{maskPhone(p.phone)}</td>
+                    <td className="border-b border-[var(--line)] px-2.5 py-3 whitespace-nowrap tabular-nums">
+                      {phones?.[p.id] ?? p.phone}
+                    </td>
                     <td className="border-b border-[var(--line)] px-2.5 py-3">{p.visits}회</td>
                     <td className="border-b border-[var(--line)] px-2.5 py-3">{p.reservations}회</td>
                     <td className="border-b border-[var(--line)] px-2.5 py-3 font-[family-name:var(--font-mono-kr)] text-[0.78rem]">
@@ -169,20 +249,23 @@ export default function PatientsPage() {
         ‹ 환자 목록으로
       </button>
 
-      {!detail || detail.id !== selectedId ? (
+      {detail === null ? (
+        <div role="alert">환자 정보를 불러오지 못했습니다. 목록으로 돌아가 다시 시도해 주세요.</div>
+      ) : !detail || detail.id !== selectedId ? (
         <div className="py-10 text-center text-[0.84rem] text-[var(--ink-soft)]">불러오는 중…</div>
       ) : (
         <div className="rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-[18px]">
-          <div className="mb-[22px] flex items-start justify-between gap-4">
+          <div className="mb-[22px] flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="flex h-[52px] w-[52px] flex-none items-center justify-center rounded-full bg-[var(--accent-soft)] text-[1.05rem] font-bold text-[var(--accent-ink)]">
                 {detail.name.slice(0, 2)}
               </div>
               <div>
                 <div className="font-[family-name:var(--font-display)] text-[1.2rem] font-bold">{detail.name}</div>
-                <div className="mt-0.5 text-[0.8rem] text-[var(--ink-soft)]">
-                  {maskPhone(detail.phone)}
-                  {detail.email && <span className="ml-2">· {detail.email}</span>}
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[0.8rem] text-[var(--ink-soft)]">
+                  <span className="tabular-nums">{phones?.[detail.id] ?? detail.phone}</span>
+                  {phoneToggle}
+                  {detail.email && <span className="break-all">{detail.email}</span>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <span className="rounded-full border border-[var(--line)] bg-[var(--page-bg)] px-2.5 py-1 text-[0.68rem] text-[var(--ink-soft)]">
