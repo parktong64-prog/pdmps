@@ -130,7 +130,7 @@ export const ZH: ForeignText = {
     errEmail: "请输入有效的电子邮箱地址。",
     errPhone: "请输入含国家区号的有效电话号码。",
     errConsent: "请同意后继续。",
-    consultationNotice: "请注意，如果您在最近3个月内接受过手术或治疗，我们无法为您提供面诊。",
+    consultationNotice: "如果您在最近3个月内接受过手术或治疗，我们无法为您提供面诊。若您符合此情况或不确定，请勿付款，先致电医院（+82-2-512-9300）咨询。",
     confirmNotice: "我已阅读并理解上述须知（必选）",
     errNotice: "付款前，请阅读并确认有关近期手术或治疗的须知。",
     nextPay: "下一步 · 确认面诊费",

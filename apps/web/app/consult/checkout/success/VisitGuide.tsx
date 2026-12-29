@@ -15,7 +15,7 @@ const guides = {
       ["참고 사진", "수술에 참고할 연예인 사진이나 본인의 10년 전 사진을 준비해 주세요."],
       ["시술·수술 이력", "지금까지 받으신 모든 시술과 수술 내용을 빠짐없이 자세히 적어 오세요."],
     ],
-    ahead: "위 세 가지를 병원 카카오톡(pspdm)이나 문자로 미리 보내주시면 상담을 더 빠르고 원활하게 진행할 수 있습니다.",
+    ahead: "개인정보 보호를 위해 위 자료는 카카오톡이나 문자로 미리 보내지 마시고 내원 시 지참해 주세요. 예약 문의는 아래 전화번호로 연락해 주세요.",
     parking: "주차 안내",
     parkingNotes: [
       "건물 내 주차는 무료입니다.",
@@ -36,7 +36,7 @@ const guides = {
       ["Reference photos", "Bring a photo of a celebrity for reference or a photo of yourself from 10 years ago."],
       ["Previous procedures and surgeries", "Bring detailed notes on all the procedures and surgeries you have had."],
     ],
-    ahead: "For a smoother, quicker consultation, you can send all three items to the clinic in advance via KakaoTalk (pspdm) or text message.",
+    ahead: "To protect your privacy, please bring these materials to your consultation instead of sending them by KakaoTalk or text message. For booking questions, call the number below.",
     parking: "Parking",
     parkingNotes: [
       "Parking in the building is free.",
@@ -57,7 +57,7 @@ const guides = {
       ["参考照片", "请带上可供手术参考的明星照片或您本人10年前的照片。"],
       ["治疗和手术史", "请事先详细记录您以往接受过的所有治疗和手术，避免遗漏。"],
     ],
-    ahead: "您可以提前通过医院的 KakaoTalk（pspdm）或短信发送以上三项资料，以便面诊更快捷、顺利。",
+    ahead: "为保护您的隐私，请在面诊时携带上述资料，不要提前通过 KakaoTalk 或短信发送。如有预约问题，请拨打下方电话。",
     parking: "停车指南",
     parkingNotes: [
       "楼内停车免费。",
@@ -78,7 +78,7 @@ const guides = {
       ["Фотографии", "Принесите фото знаменитости в качестве ориентира для операции или свою фотографию десятилетней давности."],
       ["Процедуры и операции", "Подробно запишите все процедуры и операции, которые вы проходили ранее."],
     ],
-    ahead: "Чтобы консультация прошла быстрее и удобнее, вы можете заранее отправить все три пункта в клинику через KakaoTalk (pspdm) или по СМС.",
+    ahead: "Для защиты вашей конфиденциальности принесите эти материалы на консультацию, не отправляя их заранее через KakaoTalk или СМС. По вопросам записи звоните по указанному ниже номеру.",
     parking: "Парковка",
     parkingNotes: [
       "Парковка в здании бесплатная.",
