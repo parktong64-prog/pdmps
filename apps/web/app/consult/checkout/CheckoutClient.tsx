@@ -44,6 +44,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
+  const [noticeConfirmed, setNoticeConfirmed] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
@@ -91,10 +92,12 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
     e.preventDefault();
     setSubmitError(null);
     if (!validate()) return;
+    setNoticeConfirmed(false);
     setStep("payment");
   }
 
   async function handlePay() {
+    if (!noticeConfirmed || paying) return;
     setPaying(true);
     setSubmitError(null);
     try {
@@ -106,7 +109,12 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
       const res = await fetch("/api/reservations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), email: email.trim(), date, time, lang, displayedAmount: intl ? foreignDepositUsd(lang) : fee, displayedCurrency: intl ? "USD" : "KRW" }),
+        body: JSON.stringify({
+          name: name.trim(), phone: phone.trim(), email: email.trim(), date, time, lang,
+          noticeConfirmed,
+          displayedAmount: intl ? foreignDepositUsd(lang) : fee,
+          displayedCurrency: intl ? "USD" : "KRW",
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || (intl ? E.errBooking : "예약 처리 중 문제가 발생했습니다."));
@@ -156,7 +164,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
   return (
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
       <div className="flex justify-center px-5 pt-3 pb-14">
-        <div className="w-full max-w-[440px] rounded-[18px] border border-[var(--line)] bg-[var(--card-bg)] p-8 shadow-[0_24px_60px_-32px_rgba(42,31,34,0.35)]">
+        <div className={`w-full max-w-[440px] rounded-[18px] border border-[var(--line)] bg-[var(--card-bg)] shadow-[0_24px_60px_-32px_rgba(42,31,34,0.35)] ${step === "payment" ? "p-4 sm:p-8" : "p-8"}`}>
           {step === "form" && (
             <>
               <div className={`mb-2.5 font-bold text-[var(--accent-ink)] uppercase ${intl ? "whitespace-nowrap text-[0.68rem] tracking-[0.05em]" : "text-xs tracking-[0.14em]"}`}>
@@ -290,6 +298,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
             <>
               <button
                 type="button"
+                disabled={paying}
                 onClick={() => setStep("form")}
                 className="mb-4 text-[1rem] font-bold text-[var(--ink-soft)] underline underline-offset-2"
               >
@@ -301,16 +310,16 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
               <h1 className="mb-2 whitespace-nowrap font-[family-name:var(--font-display)] text-[clamp(0.95rem,calc((100vw_-_110px)/14),1.5rem)] tracking-tight font-bold">
                 {intl ? E.payTitle : "예약 내용을 확인해주세요"}
               </h1>
-              <p className="mb-2.5 text-[1.24rem] leading-[1.5] font-semibold text-[var(--ink-soft)]">
+              <p className="mb-2.5 text-base leading-[1.5] font-semibold [overflow-wrap:anywhere] break-keep text-[var(--ink-soft)] sm:text-[1.24rem]">
                 {intl ? E.payLead : "결제가 완료되면 예약이 바로 확정됩니다."}
               </p>
 
               <div className="rounded-xl border border-[var(--line)] p-4">
-                <div className="flex justify-between gap-3 py-1.5 text-[1.2rem] text-[var(--ink-soft)]">
-                  <span>{intl ? E.rowProcedure : "서비스"}</span>
-                  <b className="text-right font-semibold text-[var(--ink)]">{intl ? E.serviceName : "안면거상술 방문 상담"}</b>
+                <div className="flex justify-between gap-3 py-1.5 text-base text-[var(--ink-soft)] sm:text-[1.2rem]">
+                  <span className="shrink-0">{intl ? E.rowProcedure : "서비스"}</span>
+                  <b className="text-right font-semibold [overflow-wrap:anywhere] break-keep text-[var(--ink)]">{intl ? E.serviceName : "안면거상술 방문 상담"}</b>
                 </div>
-                <div className="flex justify-between gap-3 py-1.5 text-[1.2rem] text-[var(--ink-soft)]">
+                <div className="flex justify-between gap-3 py-1.5 text-base text-[var(--ink-soft)] sm:text-[1.2rem]">
                   <span>{intl ? E.rowDoctor : "담당"}</span>
                   <b className="text-right font-semibold text-[var(--ink)]">{intl ? T.schedule.doctor : "박동만 원장"}</b>
                 </div>
@@ -331,6 +340,25 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
                 </div>
               </div>
 
+              <div className="mt-4 rounded-xl border border-[var(--danger)] bg-[var(--danger-soft)] px-4 pt-4 pb-2">
+                <p id="consultation-notice" className="text-base leading-relaxed font-bold [overflow-wrap:anywhere] break-keep text-[var(--danger)]">
+                  {intl ? E.consultationNotice : "최근 3개월 이내에 수술 또는 시술을 받으신 경우 상담이 불가하오니 반드시 숙지해 주시기 바랍니다."}
+                </p>
+                <label className="mt-2 flex min-h-12 cursor-pointer items-center gap-3 py-2 text-[0.96rem] leading-snug font-bold">
+                  <input
+                    type="checkbox"
+                    required
+                    autoComplete="off"
+                    aria-describedby="consultation-notice"
+                    checked={noticeConfirmed}
+                    disabled={paying}
+                    onChange={(e) => setNoticeConfirmed(e.target.checked)}
+                    className="h-6 w-6 flex-none accent-[var(--accent)]"
+                  />
+                  <span className="[overflow-wrap:anywhere] break-keep">{intl ? E.confirmNotice : "[필수] 위 안내를 읽고 확인했습니다."}</span>
+                </label>
+              </div>
+
               {submitError && (
                 <div className="mt-3.5 rounded-[10px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.78rem] leading-[1.55] text-[var(--danger)]">
                   {submitError}
@@ -340,7 +368,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
 
               <button
                 type="button"
-                disabled={paying}
+                disabled={!noticeConfirmed || paying}
                 onClick={handlePay}
                 className="mt-[18px] block w-full rounded-[11px] bg-[var(--accent)] px-2 whitespace-nowrap py-[22px] text-center text-[clamp(1.1rem,calc((100vw_-_110px)/10.5),1.84rem)] font-bold leading-tight tracking-tight text-white transition-[filter,opacity] hover:brightness-[1.06] disabled:pointer-events-none disabled:opacity-60"
               >
