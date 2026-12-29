@@ -669,6 +669,35 @@ export async function reopenSlots(items: SlotRef[]) {
 
 // ───────────────────────── 환자 관리 ─────────────────────────
 
+async function patientAccess() {
+  const { data, error } = await (await createClient()).auth.getUser();
+  if (error || !data.user || data.user.is_anonymous) return null;
+  // 사용자가 직접 수정할 수 있는 user_metadata는 권한 판단에 쓰지 않는다.
+  return { canRevealPhones: data.user.app_metadata?.role === "admin" };
+}
+
+function maskPatientPhone(phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  if (/^01\d{8,9}$/.test(digits)) return `${digits.slice(0, 3)}-****-${digits.slice(-4)}`;
+  return digits.length > 4 ? `****-${digits.slice(-4)}` : "****";
+}
+
+// 현재 목록 또는 상세에서 요청한 번호만 반환한다. 매 요청마다 서버에서 권한을 재확인한다.
+export async function revealPatientPhones(
+  scope: "active" | "archived" | { patientId: string },
+): Promise<Record<string, string> | null> {
+  if (!(await patientAccess())?.canRevealPhones) return null;
+  let query = createAdminClient().from("patients").select("id, phone");
+  if (scope === "active") query = query.is("archived_at", null);
+  else if (scope === "archived") query = query.not("archived_at", "is", null);
+  else if (typeof scope?.patientId === "string" && scope.patientId) query = query.eq("id", scope.patientId);
+  else return null;
+
+  const { data, error } = await query;
+  if (error || !data) return null;
+  return Object.fromEntries(data.map((p) => [p.id, p.phone as string]));
+}
+
 export type PatientListRow = {
   id: string;
   name: string;
@@ -700,7 +729,9 @@ function pickReservationDate<T extends { status: string; reservation_slots: unkn
   return cancelled ? `${formatDateTimeKST(cancelled.startAt)} (취소)` : "-";
 }
 
-export async function getPatientsList(options?: { includeArchived?: boolean }): Promise<PatientListRow[]> {
+export async function getPatientsList(options?: { includeArchived?: boolean }) {
+  const access = await patientAccess();
+  if (!access) return null;
   const supabase = createAdminClient();
   let patientsQuery = supabase.from("patients").select("id, name, phone, created_at, archived_at");
   patientsQuery = options?.includeArchived
@@ -712,7 +743,7 @@ export async function getPatientsList(options?: { includeArchived?: boolean }): 
     supabase.from("consultations").select("id, patient_id, status, created_at"),
     supabase.from("reservations").select("id, patient_id, created_at, status, reservation_slots(start_at)"),
   ]);
-  if (!patients) return [];
+  if (!patients) return null;
 
   const nowMs = Date.now();
   const startOf = (r: { reservation_slots: unknown }) => {
@@ -720,7 +751,7 @@ export async function getPatientsList(options?: { includeArchived?: boolean }): 
     return (Array.isArray(slot) ? slot[0] : slot)?.start_at ?? null;
   };
 
-  return patients
+  const rows: PatientListRow[] = patients
     .map((p) => {
       const myConsultations = (consultations ?? []).filter((c) => c.patient_id === p.id);
       const myReservations = (reservations ?? []).filter((r) => r.patient_id === p.id);
@@ -730,7 +761,7 @@ export async function getPatientsList(options?: { includeArchived?: boolean }): 
       return {
         id: p.id as string,
         name: p.name as string,
-        phone: p.phone as string,
+        phone: maskPatientPhone(p.phone),
         visits: myConsultations.length,
         reservations: myReservations.length,
         reservationDate: pickReservationDate(myReservations, nowMs, startOf),
@@ -744,6 +775,7 @@ export async function getPatientsList(options?: { includeArchived?: boolean }): 
       void lastActivityRaw;
       return rest;
     });
+  return { ...access, rows };
 }
 
 /** 완전 삭제 대신 목록에서만 숨긴다 — 상담·예약·결제 이력은 보존됨. */
@@ -760,6 +792,7 @@ export async function restorePatient(patientId: string) {
 }
 
 export type PatientDetail = {
+  canRevealPhones: boolean;
   id: string;
   name: string;
   phone: string;
@@ -777,6 +810,8 @@ export type PatientDetail = {
 };
 
 export async function getPatientDetail(patientId: string): Promise<PatientDetail | null> {
+  const access = await patientAccess();
+  if (!access) return null;
   const supabase = createAdminClient();
   const { data: patient } = await supabase.from("patients").select("id, name, phone, email, archived_at").eq("id", patientId).single();
   if (!patient) return null;
@@ -843,9 +878,10 @@ export async function getPatientDetail(patientId: string): Promise<PatientDetail
   };
 
   return {
+    ...access,
     id: patient.id as string,
     name: patient.name as string,
-    phone: patient.phone as string,
+    phone: maskPatientPhone(patient.phone),
     email: (patient.email as string | null) ?? null,
     archivedAt: patient.archived_at as string | null,
     visits: consultations?.length ?? 0,
