@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { compileFunction } from "node:vm";
 import { renderToStaticMarkup } from "react-dom/server";
+import * as react from "react";
 import * as jsx from "react/jsx-runtime";
 import ts from "typescript";
 
 const modules = {
+  react,
   "react/jsx-runtime": jsx,
   "next/link": { default: "a" },
   "../ClearCheckoutDraft": { default: () => null },
@@ -36,6 +38,15 @@ modules["@/lib/business"] = load("lib/business.ts");
 modules["./patient.zh"] = load("lib/i18n/patient.zh.ts");
 modules["./patient.ru"] = load("lib/i18n/patient.ru.ts");
 modules["@/lib/i18n/patient"] = load("lib/i18n/patient.ts");
+modules["./guideImage"] = load("app/consult/checkout/success/guideImage.ts");
+const { default: SaveGuideImage } = load("app/consult/checkout/success/SaveGuideImage.tsx");
+let imageProps;
+modules["./SaveGuideImage"] = {
+  default(props) {
+    imageProps = props;
+    return react.createElement(SaveGuideImage, props);
+  },
+};
 modules["./VisitGuide"] = load("app/consult/checkout/success/VisitGuide.tsx");
 const { default: SuccessContent } = load("app/consult/checkout/success/SuccessContent.tsx");
 
@@ -44,16 +55,22 @@ for (const [lang, parking] of Object.entries({ ko: "주차 안내", en: "Parking
     lang, searchParams: Promise.resolve({ paymentKey, orderId: "sample", amount: "50000" }),
   }));
   const html = await render("approved");
+  assert.equal(imageProps.lang, lang);
+  assert.equal(imageProps.guide.parking, parking);
+  assert.ok(html.includes(imageProps.guide.save));
+  assert.doesNotMatch(JSON.stringify(imageProps), /테스트|010-0000-0000|1월 5일|test@example|paymentKey|orderId/);
   assert.ok(html.includes(parking) && html.includes("pspdm"));
   assert.equal(html.match(/<ol\b.*?<\/ol>/s)?.[0].match(/<li\b/g)?.length, 3);
   assert.equal(html.match(/<ul\b.*?<\/ul>/s)?.[0].match(/<li\b/g)?.length, 3);
   if (lang === "ko") {
-    for (const word of ["질문", "연예인", "10년 전", "시술·수술 이력", "문자", "무료", "기계식", "직접", "발렛", "만차", "대형 차량", "유료 주차장"]) {
+    for (const word of ["이미지 저장", "질문", "연예인", "10년 전", "시술·수술 이력", "문자", "무료", "기계식", "직접", "발렛", "만차", "대형 차량", "유료 주차장"]) {
       assert.ok(html.includes(word), word);
     }
   }
   for (const key of [undefined, "declined"]) {
+    imageProps = undefined;
     const failure = await render(key);
+    assert.equal(imageProps, undefined);
     assert.ok(!failure.includes("pspdm") && !failure.includes(parking));
   }
 }
