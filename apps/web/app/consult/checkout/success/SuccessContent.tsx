@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { confirmTossPayment } from "@/lib/payments/toss";
 import ClearCheckoutDraft from "../ClearCheckoutDraft";
+import VisitGuide from "./VisitGuide";
 import { foreignText, isForeign, localePath, type Lang } from "@/lib/i18n/patient";
 
 export default async function SuccessContent({
@@ -29,16 +30,16 @@ export default async function SuccessContent({
   return (
     <div className="flex-1 bg-[var(--page-bg)] text-[var(--ink)]">
       <ClearCheckoutDraft lang={lang} />
-      <div className="flex justify-center px-5 py-14">
-        <div className="w-full max-w-[440px] rounded-[18px] border border-[var(--line)] bg-[var(--card-bg)] p-8 shadow-[0_24px_60px_-32px_rgba(42,31,34,0.35)]">
-          <div className="py-3 text-center">
+      <div className="flex justify-center px-3 py-5 sm:px-5 sm:py-12">
+        <div className="w-full max-w-[540px] rounded-[18px] border border-[var(--line)] bg-[var(--card-bg)] p-4 shadow-[0_24px_60px_-32px_rgba(42,31,34,0.35)] [overflow-wrap:anywhere] sm:p-7">
+          <div lang={lang} className="py-3 text-center [&:lang(ko)]:break-keep">
             <div className="mx-auto mb-4 flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--success-soft)] text-[1.4rem] text-[var(--success)]">
               ✓
             </div>
-            <h1 className="mb-2 font-[family-name:var(--font-display)] text-[1.5rem] font-bold">
+            <h1 className="mb-2 font-[family-name:var(--font-display)] text-[1.3rem] font-bold sm:text-[1.5rem]">
               {intl ? E.title : "예약이 확정되었습니다"}
             </h1>
-            <p className="mb-[22px] text-[1rem] leading-[1.6] text-[var(--ink-soft)]">
+            <p className="mb-[22px] text-[1rem] leading-[1.6] text-balance text-[var(--ink-soft)]">
               {intl ? E.lead : "예약일에 방문하시면 박동만 원장님과 상담해요."}
             </p>
 
@@ -53,6 +54,8 @@ export default async function SuccessContent({
                 <b className="font-semibold text-[var(--ink)]">{intl ? E.when : "일시"}</b> · {reservation.when} · Face Lift
               </div>
             </div>
+
+            <VisitGuide lang={lang} />
 
             {intl ? (
               <>
