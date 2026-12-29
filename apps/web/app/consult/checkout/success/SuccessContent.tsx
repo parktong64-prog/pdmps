@@ -40,7 +40,7 @@ export default async function SuccessContent({
               {intl ? E.title : "예약이 확정되었습니다"}
             </h1>
             <p className="mb-[22px] text-[1rem] leading-[1.6] text-balance text-[var(--ink-soft)]">
-              {intl ? E.lead : "예약일에 방문하시면 박동만 원장님과 상담해요."}
+              {intl ? E.lead : "예약일에 방문하시어 박동만 원장님과 상담해요."}
             </p>
 
             <div className="mb-[18px] flex flex-col gap-1.5 rounded-[10px] border border-[var(--line)] p-4 text-left text-[0.98rem] text-[var(--ink-soft)]">
