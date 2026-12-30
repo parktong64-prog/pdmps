@@ -1,5 +1,5 @@
 import "server-only";
-import { getBlockConfig, verifyBlock, type Change, type SlotResult } from "./verification";
+import { blockAccess, type Change, type SlotResult } from "./verification";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TIMES, kstInstant } from "@/lib/booking";
@@ -22,7 +22,7 @@ async function currentUserId() {
 
 export async function slotAccess() {
   const id = await currentUserId();
-  return !!id && !!(await getBlockConfig(id));
+  return id ? blockAccess(id) : { eligible: false, remainingMs: 0 };
 }
 
 export type SlotRef = Pick<Change, "dateStr" | "time">;
@@ -43,8 +43,8 @@ export async function changeAvailability(changes: Change[], skipReserved = false
 
   if (changes.some((c) => c.blocked)) {
     try {
-      const result = await verifyBlock(userId);
-      if (!result.ok) return result;
+      const access = await blockAccess(userId);
+      if (!access.remainingMs) return { ok: false, ignored: true };
     } catch {
       return reject("차단 권한을 확인할 수 없어요. 잠시 후 다시 시도해 주세요.");
     }

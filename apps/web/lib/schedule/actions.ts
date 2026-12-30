@@ -10,13 +10,13 @@ import { loginForBlocking } from "./verification";
 import { changeAvailability, DOCTOR_ID, slotAccess } from "./availability";
 import { expireStaleHeldReservations } from "@/lib/payments/toss";
 
-export async function canBlockSlots() {
+export async function getSlotLoginState() {
   return slotAccess();
 }
 
-export async function loginSlotAdmin(phone: string, password: string) {
+export async function loginSlotAdmin(phone: string) {
   try {
-    return await loginForBlocking(phone, password);
+    return await loginForBlocking(phone);
   } catch {
     return { ok: false, error: "로그인할 수 없어요. 잠시 후 다시 시도해 주세요." };
   }

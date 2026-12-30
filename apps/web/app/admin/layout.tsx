@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { markAdminBrowserAndOptOut } from "@/lib/posthog/client";
+import { SlotAccessContext, useSlotAccess } from "./useSlotAccess";
 import { AlertBanner } from "./AlertBanner";
 
 const NAV_ITEMS = [
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { canBlockNow, loginButton, loginDialog } = useSlotAccess();
 
   // 환자 화면을 보다가 관리자 페이지로 들어온 경우 — 지금부터 이 브라우저의
   // PostHog 추적을 끄고, 다음 방문부터는 아예 초기화되지 않게 표시해둔다.
@@ -42,6 +44,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* 환자 화면용으로 키운 글씨(html 120%, body 500)를 관리자 화면에서는 원래 크기로 되돌린다. */}
       <style>{"html{font-size:100%}body{font-weight:400}"}</style>
       <AlertBanner />
+      {loginDialog}
       <nav className="flex flex-none flex-col gap-0.5 overflow-x-auto bg-[var(--sidebar-bg)] p-3.5 text-[var(--sidebar-ink)] md:w-[220px] md:overflow-visible md:p-5">
         <div className="mb-5 hidden font-[family-name:var(--font-display)] text-[1.1rem] font-bold text-[var(--brand-green)] md:block">
           PDMPS
@@ -72,10 +75,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           })}
         </div>
 
-        <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/10 pt-3 text-[0.76rem] text-[var(--sidebar-muted)]">
-          <span className="hidden md:inline">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[0.76rem] text-[var(--sidebar-muted)]">
+          <span className="hidden md:block md:w-full">
             <b className="font-semibold text-[var(--sidebar-ink)]">박동만</b> 원장
           </span>
+          {loginButton}
           <button
             type="button"
             onClick={handleLogout}
@@ -86,7 +90,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </nav>
 
-      <main className="min-w-0 flex-1 px-5 py-7 md:px-8">{children}</main>
+      <main className="min-w-0 flex-1 px-5 py-7 md:px-8">
+        <SlotAccessContext.Provider value={canBlockNow}>{children}</SlotAccessContext.Provider>
+      </main>
     </div>
   );
 }
