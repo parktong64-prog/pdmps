@@ -1,16 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { canBlockSlots } from "@/lib/schedule/actions";
+import { canBlockSlots, loginSlotAdmin } from "@/lib/schedule/actions";
+import type { SlotResult } from "@/lib/schedule/verification";
+import { PasswordInput } from "@/lib/ui/PasswordInput";
 
-import type { SlotProof, SlotResult } from "@/lib/schedule/verification";
-
-export type SlotAction = (proof?: SlotProof) => Promise<SlotResult>;
-
-type Prompt = {
-  error?: string;
-  finish: (code: string | null) => void;
-};
+export type SlotAction = () => Promise<SlotResult>;
+type Prompt = { finish: (approved: boolean) => void };
 
 export function useSlotAccess() {
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -28,54 +24,78 @@ export function useSlotAccess() {
       window.removeEventListener("focus", refresh);
     };
   }, []);
+
   async function runVerified(action: SlotAction) {
-    let result = await action();
-    while (result.challenge) {
-      const code = await new Promise<string | null>((finish) => setPrompt({ finish, error: result.error }));
-      setPrompt(null);
-      if (!code) return null;
-      result = await action({ challenge: result.challenge, code });
-    }
-    return result;
+    const result = await action();
+    if (!result.loginRequired) return result;
+    const approved = await new Promise<boolean>((finish) => setPrompt({ finish }));
+    setPrompt(null);
+    // Re-run the original selection. The server checks the grant before writing.
+    return approved ? action() : null;
   }
 
   return {
     canBlock: allowed,
     runVerified,
-    verificationDialog: prompt && <CodeDialog {...prompt} />,
+    verificationDialog: prompt && <SlotLogin {...prompt} />,
   };
 }
 
-function CodeDialog({ finish, error }: Prompt) {
+function SlotLogin({ finish }: Prompt) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [code, setCode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !phone.trim() || !password) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await loginSlotAdmin(phone, password);
+      if (result.ok) finish(true);
+      else setError(result.error || "로그인에 실패했어요.");
+    } catch {
+      setError("연결을 확인하고 다시 시도해 주세요.");
+    } finally {
+      setPassword("");
+      setBusy(false);
+    }
+  }
+
   return (
     <dialog ref={ref} aria-labelledby="slot-auth-title" aria-describedby="slot-auth-instructions"
-      onCancel={() => finish(null)}
-      className="m-auto w-[min(90vw,360px)] rounded-2xl bg-[var(--card-bg)] p-6 text-[var(--ink)] shadow-xl backdrop:bg-black/40">
-      <form onSubmit={(event) => { event.preventDefault(); if (code.length === 6) finish(code); }}>
-        <h2 id="slot-auth-title" className="mb-2 text-lg font-bold">예약 차단 문자 인증</h2>
-        <p id="slot-auth-instructions" className="mb-4 text-sm text-[var(--ink-soft)]">
-          담당자 휴대폰으로 보낸 6자리 번호를 3분 안에 입력해 주세요. 인증 후 3분 동안은 이 기기에서 추가 인증 없이 차단할 수 있어요.
+      onCancel={(event) => { event.preventDefault(); if (!busy) finish(false); }}
+      className="m-auto w-[min(92vw,390px)] rounded-2xl bg-[var(--card-bg)] p-6 text-[var(--ink)] shadow-xl backdrop:bg-black/40">
+      <form onSubmit={submit} className="ph-no-capture" autoComplete="off">
+        <h2 id="slot-auth-title" className="mb-2 text-lg font-bold">슬롯 차단 관리자 로그인</h2>
+        <p id="slot-auth-instructions" className="mb-5 text-sm leading-relaxed text-[var(--ink-soft)]">
+          로그인하면 선택한 시간을 차단합니다. 3분 동안은 추가 로그인 없이 차단할 수 있어요.
         </p>
-        <input aria-label="인증번호 6자리" autoComplete="one-time-code" inputMode="numeric"
-          placeholder="인증번호 6자리" value={code} maxLength={6} required pattern="[0-9]{6}"
-          onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
-          className="w-full rounded-lg border border-[var(--line)] p-3 text-center text-lg tracking-widest" />
-        {error && <p role="alert" className="mt-2 text-sm text-[var(--danger)]">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2 text-sm">
-          <button type="button" className="rounded-lg border border-[var(--line)] px-4 py-2.5"
-            onClick={() => finish(null)}>취소</button>
-          <button type="submit" disabled={code.length !== 6}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white disabled:opacity-40">
-            인증하고 차단
-          </button>
-        </div>
+        <fieldset disabled={busy} className="min-w-0">
+          <label htmlFor="slot-phone" className="mb-1 block text-sm font-semibold">담당자 전화번호</label>
+          <input id="slot-phone" type="tel" inputMode="tel" maxLength={24} required autoComplete="off"
+            placeholder="010-0000-0000" value={phone} onChange={(e) => setPhone(e.target.value)}
+            className="mb-4 w-full rounded-[9px] border border-[var(--line)] px-[13px] py-[11px] text-[0.92rem] outline-none focus:border-[var(--accent)]" />
+          <label htmlFor="slot-password" className="mb-1 block text-sm font-semibold">기존 예약 관리자 비밀번호</label>
+          <PasswordInput id="slot-password" value={password} onChange={setPassword} autoComplete="off" required />
+          {error && <p role="alert" className="mt-3 text-sm text-[var(--danger)]">{error}</p>}
+          <div className="mt-6 flex justify-end gap-2 text-sm">
+            <button type="button" className="rounded-lg border border-[var(--line)] px-4 py-2.5"
+              onClick={() => finish(false)}>취소</button>
+            <button type="submit" disabled={busy || !phone.trim() || !password}
+              className="rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white disabled:opacity-40">
+              {busy ? "확인 중…" : "로그인하고 차단"}
+            </button>
+          </div>
+        </fieldset>
       </form>
     </dialog>
   );

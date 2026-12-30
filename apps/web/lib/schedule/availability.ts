@@ -1,5 +1,5 @@
 import "server-only";
-import { getBlockConfig, verifyBlock, type Change, type SlotProof, type SlotResult } from "./verification";
+import { getBlockConfig, verifyBlock, type Change, type SlotResult } from "./verification";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TIMES, kstInstant } from "@/lib/booking";
@@ -30,7 +30,7 @@ const saveError = "일정을 저장하지 못했어요. 새로고침 후 다시 
 
 // 개별, 다중, 날짜, 요일 변경 모두 쓰기 전에 요청 전체를 한 번 검증한다.
 // 이 함수는 브라우저에 직접 공개하지 않는다. 권한은 요청마다 서버에서 확인한다.
-export async function changeAvailability(changes: Change[], skipReserved = false, proof?: SlotProof): Promise<SlotResult> {
+export async function changeAvailability(changes: Change[], skipReserved = false): Promise<SlotResult> {
   const reject = (error: string) => ({ ok: false, error, failedCount: changes.length });
   const userId = await currentUserId();
   if (!userId) return reject("다시 로그인해 주세요.");
@@ -43,10 +43,10 @@ export async function changeAvailability(changes: Change[], skipReserved = false
 
   if (changes.some((c) => c.blocked)) {
     try {
-      const result = await verifyBlock(userId, changes, skipReserved, proof);
+      const result = await verifyBlock(userId);
       if (!result.ok) return result;
     } catch {
-      return reject("문자 인증을 진행할 수 없어요. 잠시 후 다시 시도해 주세요.");
+      return reject("차단 권한을 확인할 수 없어요. 잠시 후 다시 시도해 주세요.");
     }
   }
 

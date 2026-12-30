@@ -17,7 +17,6 @@ import { sendReservationConfirmedAlimtalk, sendRescheduledAlimtalk } from "@/lib
 import { expireStaleHeldReservations } from "@/lib/payments/toss";
 import { parseLang, type Lang } from "@/lib/i18n/patient";
 import { FUNNEL_LANGS, type FunnelLang } from "@/lib/admin/stats-langs";
-import type { SlotProof } from "@/lib/schedule/verification";
 import { changeAvailability, DOCTOR_ID, findSlotDate, type SlotRef } from "@/lib/schedule/availability";
 
 export type { SlotRef } from "@/lib/schedule/availability";
@@ -294,16 +293,16 @@ export async function cancelReservationSlot(dateStr: string, time: string) {
   return { ok: true };
 }
 
-export async function blockSlot(dateStr: string, time: string, proof?: SlotProof) {
-  return changeAvailability([{ dateStr, time, blocked: true }], false, proof);
+export async function blockSlot(dateStr: string, time: string) {
+  return changeAvailability([{ dateStr, time, blocked: true }]);
 }
 
 export async function reopenSlot(dateStr: string, time: string) {
   return changeAvailability([{ dateStr, time, blocked: false }]);
 }
 
-export async function blockSlots(items: SlotRef[], proof?: SlotProof) {
-  return changeAvailability(items.map(({ dateStr, time }) => ({ dateStr, time, blocked: true })), false, proof);
+export async function blockSlots(items: SlotRef[]) {
+  return changeAvailability(items.map(({ dateStr, time }) => ({ dateStr, time, blocked: true })));
 }
 
 export async function reopenSlots(items: SlotRef[]) {

@@ -1,101 +1,101 @@
 import "server-only";
-import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { createClient as createAuthClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendSms } from "@/lib/notifications/sms";
 
-export type SlotProof = { challenge: string; code: string };
 export type SlotResult = {
   ok: boolean;
   error?: string;
-  challenge?: string;
+  loginRequired?: boolean;
   failedCount?: number;
 };
 export type Change = { dateStr: string; time: string; blocked: boolean };
-const unavailable = "인증 정보를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.";
+const unavailable = "차단 권한을 확인할 수 없어요. 잠시 후 다시 시도해 주세요.";
+const wrongLogin = "전화번호 또는 예약 관리자 비밀번호가 맞지 않아요.";
+const timeout = "로그인 시도 횟수를 초과했어요. 5분 후 다시 시도해 주세요.";
 
+// Keep the existing server-only account and phone mapping. No SMS is sent.
 export async function getBlockConfig(userId: string) {
   const { data, error } = await createAdminClient().from("slot_block_sms")
-    .select("owner_id, phone, verified_at, verified_session, revision, challenge, code_mac, attempts, sent_at, window_start, sends")
+    .select("owner_id, phone, verified_at, verified_session, revision, attempts, window_start, sent_at")
     .eq("owner_id", userId).maybeSingle();
   if (error) throw new Error(unavailable);
   return data;
 }
 
-// A versioned update lets only one concurrent request send or consume a code.
-// No phone number, code or MAC is returned to the client.
-export async function verifyBlock(userId: string, changes: Change[], skipReserved: boolean,
-  proof?: SlotProof): Promise<SlotResult> {
-  const deny = (error: string) => ({ ok: false, error });
-  const row = await getBlockConfig(userId);
-  if (!row) return deny("예약 차단은 지정된 담당자만 할 수 있어요.");
+async function sessionFor(userId: string) {
   const { data, error } = await (await createClient()).auth.getClaims();
-  const sessionId = data?.claims.session_id;
-  if (error || !sessionId || data?.claims.sub !== userId) return deny("다시 로그인해 주세요.");
+  return !error && data?.claims.sub === userId ? data.claims.session_id : null;
+}
+
+// Only a login can set the timestamp. Reading it never prolongs the window.
+export async function verifyBlock(userId: string): Promise<SlotResult> {
+  const row = await getBlockConfig(userId);
+  if (!row) return { ok: false, error: "예약 차단은 지정된 담당자만 할 수 있어요." };
+  const sessionId = await sessionFor(userId);
+  if (!sessionId) return { ok: false, error: "다시 로그인해 주세요." };
+  const age = Date.now() - Date.parse(row.verified_at);
+  if (!row.sent_at && row.verified_session === sessionId && age >= 0 && age < 180000) {
+    return { ok: true };
+  }
+  return { ok: false, loginRequired: true, error: "슬롯 차단 관리자 로그인이 필요해요." };
+}
+
+// Use an isolated, non-persistent client. Never replace the browser session
+// or sign out any of the administrator's other sessions.
+async function passwordMatches(userId: string, email: string, password: string) {
+  const { auth } = createAuthClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
+  );
+  const { data, error } = await auth.signInWithPassword({ email, password });
+  if (error || !data.session) return false;
+  const logout = await auth.signOut({ scope: "local" });
+  return !logout.error && data.user?.id === userId;
+}
+
+export async function loginForBlocking(phone: string, password: string): Promise<SlotResult> {
+  const deny = (error: string) => ({ ok: false, error });
+  const { data: { user }, error } = await (await createClient()).auth.getUser();
+  if (error || !user?.id || !user.email || user.is_anonymous) return deny("다시 로그인해 주세요.");
+  const row = await getBlockConfig(user.id);
+  if (!row) return deny("예약 차단은 지정된 담당자만 할 수 있어요.");
+  const sessionId = await sessionFor(user.id);
+  if (!sessionId) return deny("다시 로그인해 주세요.");
+  if (typeof phone !== "string" || phone.length > 24 || typeof password !== "string"
+    || !password.length || password.length > 1024) return deny(wrongLogin);
+
+  // Reserve each attempt before verifying credentials, including concurrent requests.
   const now = Date.now();
-  // Fixed three-minute window from approval. Subsequent blocks never extend it.
-  const elapsedSinceApproval = now - Date.parse(row.verified_at);
-  if (row.verified_session === sessionId && elapsedSinceApproval >= 0 && elapsedSinceApproval < 180000) {
-    return proof === undefined ? { ok: true } : deny("이미 인증됐어요. 일정을 다시 확인해 주세요.");
-  }
-  const key = process.env.SOLAPI_API_SECRET;
-  if (!key || !/^010\d{8}$/.test(row.phone)) return deny(unavailable);
+  const inWindow = !row.sent_at && now - Date.parse(row.window_start) < 300000;
+  const attempts = inWindow ? row.attempts : 0;
+  if (attempts >= 5) return deny(timeout);
   const db = createAdminClient();
-  const mac = (challenge: string, code: string) =>
-    createHmac("sha256", key).update(JSON.stringify([
-      "slot-block-window-v1", userId, sessionId, row.phone, challenge, code, skipReserved,
-      changes.map(({ dateStr, time, blocked }) => [dateStr, time, blocked]),
-    ])).digest();
-  const save = async (values: Record<string, unknown>) => {
+  const save = async (revision: string, patch: Record<string, unknown>) => {
     const { data, error } = await db.from("slot_block_sms")
-      .update({ ...values, revision: randomUUID() })
-      .eq("owner_id", userId).eq("revision", row.revision)
+      .update({ ...patch, revision: randomUUID() })
+      .eq("owner_id", user.id).eq("revision", revision)
       .select("revision").maybeSingle();
-    return !error && !!data;
+    return error ? null : data?.revision;
   };
-
-  if (proof === undefined) {
-    const elapsed = now - Date.parse(row.sent_at);
-    if (elapsed < 30000) return deny(`인증번호는 ${Math.ceil((30000 - elapsed) / 1000)}초 후에 다시 요청해 주세요.`);
-    const sameWindow = now - Date.parse(row.window_start) < 3600000;
-    if (sameWindow && row.sends >= 30) return deny("시간당 문자 발송 한도에 도달했어요. 잠시 후 다시 시도해 주세요.");
-    const challenge = randomUUID();
-    const code = String(randomInt(100000, 1000000));
-    const sentAt = new Date(now).toISOString();
-    if (!await save({
-      challenge, code_mac: mac(challenge, code).toString("hex"), attempts: 0, sent_at: sentAt,
-      window_start: sameWindow ? row.window_start : sentAt, sends: sameWindow ? row.sends + 1 : 1,
-    })) return deny(unavailable);
-    const blocks = changes.filter((c) => c.blocked);
-    const first = blocks[0];
-    const label = first.dateStr.slice(5).replace("-", "/") + " " + first.time;
-    const result = await sendSms({
-      to: row.phone,
-      text: `[박동만성형외과] 예약 차단 ${label}${blocks.length > 1 ? " 등 " + blocks.length + "건" : ""} 인증번호 ${code} (승인 후 3분) 공유금지`,
-    });
-    if (!result.ok) {
-      await db.from("slot_block_sms").update({ code_mac: null, challenge: null, revision: randomUUID() })
-        .eq("challenge", challenge);
-      return deny("인증 문자를 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
-    }
-    return { ok: false, challenge };
+  const revision = await save(row.revision, {
+    attempts: attempts + 1, window_start: inWindow ? row.window_start : new Date(now).toISOString(),
+    // An old SMS approval cannot become a password approval during the transition.
+    ...(row.sent_at ? {
+      sent_at: null, challenge: null, code_mac: null, verified_at: null, verified_session: null,
+    } : {}),
+  });
+  if (!revision) return deny(unavailable);
+  const number = phone.trim().replace(/[ -]/g, "").replace(/^\+82/, "0");
+  if (!/^010\d{8}$/.test(number) || number !== row.phone
+    || !await passwordMatches(user.id, user.email, password)) {
+    return deny(attempts === 4 ? timeout : wrongLogin);
   }
-
-  if (!proof || typeof proof.code !== "string" || !/^\d{6}$/.test(proof.code)
-    || !row.challenge || proof.challenge !== row.challenge || !row.code_mac || row.attempts >= 5
-    || !(now - Date.parse(row.sent_at) < 180000)) {
-    return deny("유효한 인증번호가 없어요. 차단을 다시 요청해 주세요.");
-  }
-  const expected = Buffer.from(row.code_mac, "hex");
-  const valid = expected.length === 32 && timingSafeEqual(expected, mac(row.challenge, proof.code));
-  const attempts = row.attempts + 1;
-  const patch = {
-    attempts,
-    ...(valid || attempts >= 5 ? { challenge: null, code_mac: null } : {}),
-    ...(valid ? { verified_at: new Date(now).toISOString(), verified_session: sessionId } : {}),
-  };
-  if (!await save(patch)) return deny("이미 처리된 요청입니다. 일정을 다시 확인해 주세요.");
-  if (valid) return { ok: true };
-  if (attempts >= 5) return deny("인증번호를 5회 잘못 입력했어요. 차단을 다시 요청해 주세요.");
-  return { ...deny(`인증번호가 맞지 않아요. ${5 - attempts}회 남았어요.`), challenge: row.challenge };
+  const saved = await save(revision, {
+    attempts: 0, window_start: null,
+    verified_at: new Date(Date.now()).toISOString(), verified_session: sessionId,
+  });
+  return saved ? { ok: true } : deny(unavailable);
 }

@@ -117,7 +117,7 @@ export default function SchedulePage() {
 
   function toggleDayOpen(checked: boolean) {
     if (!selected) return;
-    runAction((proof) => setDayOpen(selected.key, checked, proof), checked ? "이 날을 열었어요" : "이 날을 닫았어요");
+    runAction(() => setDayOpen(selected.key, checked), checked ? "이 날을 열었어요" : "이 날을 닫았어요");
   }
 
   // 선택한 모든 날짜에서 클릭한 시간만 상태를 뒤집고 나머지는 그대로 유지한다.
@@ -130,14 +130,14 @@ export default function SchedulePage() {
       .filter((i) => willOpen ? i.blocked.includes(time) : !i.booked.includes(time))
       .map((i) => ({ dateStr: i.key, time }));
     if (targets.length) {
-      runAction((proof) => willOpen ? reopenSlots(targets) : blockSlots(targets, proof), "저장되었습니다");
+      runAction(() => willOpen ? reopenSlots(targets) : blockSlots(targets), "저장되었습니다");
     }
   }
 
   function setAll(on: boolean) {
     if (infos.length === 0) return;
     runAction(
-      (proof) => applyDayPatterns(infos.map((i) => ({ dateStr: i.key, openTimes: on ? [...TIMES] : [] })), proof),
+      () => applyDayPatterns(infos.map((i) => ({ dateStr: i.key, openTimes: on ? [...TIMES] : [] }))),
       on ? "전체 시간을 열었어요" : "전체 시간을 닫았어요",
     );
   }
@@ -148,7 +148,7 @@ export default function SchedulePage() {
     const openTimes = TIMES.filter((t) => !blocked.includes(t));
     const targetWeekday = new Date(selected.y, selected.m, selected.d).getDay();
     runAction(
-      (proof) => applyWeekdayPattern(selected.y, selected.m, targetWeekday, openTimes, proof),
+      () => applyWeekdayPattern(selected.y, selected.m, targetWeekday, openTimes),
       `이 달의 ${WEEKDAY_LABEL[targetWeekday]}요일에 동일하게 적용했어요`,
     );
   }
@@ -167,7 +167,7 @@ export default function SchedulePage() {
       <div className="mb-1.5 flex items-end justify-between">
         <h1 className="font-[family-name:var(--font-display)] text-[1.4rem] font-bold">일정 설정</h1>
         <div className="text-[0.8rem] text-[var(--ink-soft)]">
-          {canBlock ? "문자 인증 후 3분간 차단 가능" : "차단은 지정 담당자만 가능해요. 차단 해제는 할 수 있어요."}
+          {canBlock ? "관리자 별도 로그인 후 3분간 차단 가능" : "차단은 지정 담당자만 가능해요. 차단 해제는 할 수 있어요."}
         </div>
       </div>
 

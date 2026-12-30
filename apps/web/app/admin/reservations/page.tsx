@@ -106,7 +106,7 @@ export default function ReservationsPage() {
       {verificationDialog}
       <div className="mb-1.5 flex items-end justify-between">
         <h1 className="font-[family-name:var(--font-display)] text-[1.2rem] font-bold">예약 관리</h1>
-        <div className="text-[0.76rem] text-[var(--ink-soft)]">{canBlock ? "문자 인증 후 3분간 차단 가능" : "예약 차단은 지정 담당자만 가능해요"}</div>
+        <div className="text-[0.76rem] text-[var(--ink-soft)]">{canBlock ? "관리자 별도 로그인 후 3분간 차단 가능" : "예약 차단은 지정 담당자만 가능해요"}</div>
       </div>
 
       <div className="mb-1.5 rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-2">
@@ -184,7 +184,7 @@ export default function ReservationsPage() {
             selection={selection}
             cellData={cellData}
             pending={pending}
-            onBlock={canBlock ? (items) => runAction((proof) => blockSlots(toRefs(items), proof), true) : undefined}
+            onBlock={canBlock ? (items) => runAction(() => blockSlots(toRefs(items)), true) : undefined}
             onReopen={(items) => runAction(() => reopenSlots(toRefs(items)), true)}
             onClear={() => setSelection([])}
           />
@@ -199,7 +199,7 @@ export default function ReservationsPage() {
             cell={cellData(new Date(selected.y, selected.m, selected.d), selected.time)}
             pending={pending}
             onCancel={() => runAction(() => cancelReservationSlot(selected.key.split("_")[0], selected.time))}
-            onBlock={canBlock ? () => runAction((proof) => blockSlot(selected.key.split("_")[0], selected.time, proof)) : undefined}
+            onBlock={canBlock ? () => runAction(() => blockSlot(selected.key.split("_")[0], selected.time)) : undefined}
             onReopen={() => runAction(() => reopenSlot(selected.key.split("_")[0], selected.time))}
             onCreate={(v) =>
               runAction(() => createAdminReservation({ dateStr: selected.key.split("_")[0], time: selected.time, ...v }))
