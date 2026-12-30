@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSlotAccess, type SlotAction } from "../useSlotAccess";
+import { blockSlots, reopenSlots } from "@/lib/admin/actions";
 import { WEEKDAY_LABEL, TIMES, dateKey, isClosedDay, isRedDay, redDayName } from "@/lib/booking";
 import {
   getMonthSlotStates,
@@ -26,6 +28,7 @@ function cellState(blockedCount: number, closedDay: boolean): "full" | "partial"
 type SelectedDate = { y: number; m: number; d: number; key: string };
 
 export default function SchedulePage() {
+  const { canBlock, runVerified, verificationDialog } = useSlotAccess();
   const [monthIdx, setMonthIdx] = useState(0);
   const [slotStates, setSlotStates] = useState<Record<string, TimeState> | null>(null);
   const [selection, setSelection] = useState<SelectedDate[]>([]);
@@ -63,7 +66,10 @@ export default function SchedulePage() {
   function timesFor(yy: number, mm: number, dd: number) {
     const key = dateKey(yy, mm, dd);
     const blocked = TIMES.filter((t) => slotStates?.[`${key}_${t}`] === "blocked");
-    const booked = TIMES.filter((t) => slotStates?.[`${key}_${t}`] === "booked");
+    const booked = TIMES.filter((t) => {
+      const status = slotStates?.[`${key}_${t}`];
+      return status === "booked" || status === "pending";
+    });
     return { blocked, booked };
   }
 
@@ -95,12 +101,15 @@ export default function SchedulePage() {
     setAnchor(null);
   }
 
-  async function runAction(fn: () => Promise<unknown>, msg: string) {
+  async function runAction(fn: SlotAction, msg: string) {
     setPending(true);
     try {
-      await fn();
+      const result = await runVerified(fn);
+      if (!result) return;
       reload();
-      showToast(msg);
+      showToast(result.ok ? msg : result.error || "저장하지 못했어요.");
+    } catch {
+      showToast("저장 결과를 확인하지 못했어요. 새로고침해 주세요.");
     } finally {
       setPending(false);
     }
@@ -108,7 +117,7 @@ export default function SchedulePage() {
 
   function toggleDayOpen(checked: boolean) {
     if (!selected) return;
-    runAction(() => setDayOpen(selected.key, checked), checked ? "이 날을 열었어요" : "이 날을 닫았어요");
+    runAction((proof) => setDayOpen(selected.key, checked, proof), checked ? "이 날을 열었어요" : "이 날을 닫았어요");
   }
 
   // 선택한 모든 날짜에서 클릭한 시간만 상태를 뒤집고 나머지는 그대로 유지한다.
@@ -116,22 +125,19 @@ export default function SchedulePage() {
   function toggleTime(time: string) {
     if (infos.length === 0) return;
     const willOpen = infos.some((i) => i.blocked.includes(time));
-    runAction(
-      () =>
-        applyDayPatterns(
-          infos.map((i) => ({
-            dateStr: i.key,
-            openTimes: TIMES.filter((t) => (t === time ? willOpen : !i.blocked.includes(t))),
-          })),
-        ),
-      "저장되었습니다",
-    );
+    if (!willOpen && !canBlock) return;
+    const targets = infos
+      .filter((i) => willOpen ? i.blocked.includes(time) : !i.booked.includes(time))
+      .map((i) => ({ dateStr: i.key, time }));
+    if (targets.length) {
+      runAction((proof) => willOpen ? reopenSlots(targets) : blockSlots(targets, proof), "저장되었습니다");
+    }
   }
 
   function setAll(on: boolean) {
     if (infos.length === 0) return;
     runAction(
-      () => applyDayPatterns(infos.map((i) => ({ dateStr: i.key, openTimes: on ? [...TIMES] : [] }))),
+      (proof) => applyDayPatterns(infos.map((i) => ({ dateStr: i.key, openTimes: on ? [...TIMES] : [] })), proof),
       on ? "전체 시간을 열었어요" : "전체 시간을 닫았어요",
     );
   }
@@ -142,7 +148,7 @@ export default function SchedulePage() {
     const openTimes = TIMES.filter((t) => !blocked.includes(t));
     const targetWeekday = new Date(selected.y, selected.m, selected.d).getDay();
     runAction(
-      () => applyWeekdayPattern(selected.y, selected.m, targetWeekday, openTimes),
+      (proof) => applyWeekdayPattern(selected.y, selected.m, targetWeekday, openTimes, proof),
       `이 달의 ${WEEKDAY_LABEL[targetWeekday]}요일에 동일하게 적용했어요`,
     );
   }
@@ -157,9 +163,12 @@ export default function SchedulePage() {
 
   return (
     <div className="-mt-7 -mb-7 pt-3 pb-3">
+      {verificationDialog}
       <div className="mb-1.5 flex items-end justify-between">
         <h1 className="font-[family-name:var(--font-display)] text-[1.4rem] font-bold">일정 설정</h1>
-        <div className="text-[0.8rem] text-[var(--ink-soft)]">환자용 예약 캘린더에 그대로 반영돼요</div>
+        <div className="text-[0.8rem] text-[var(--ink-soft)]">
+          {canBlock ? "예약 차단 시 문자 인증이 필요해요" : "차단은 지정 담당자만 가능해요. 차단 해제는 할 수 있어요."}
+        </div>
       </div>
 
       <div className="rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-2.5">
@@ -303,7 +312,7 @@ export default function SchedulePage() {
                 <input
                   type="checkbox"
                   checked={selectedDayOpen}
-                  disabled={pending || selectedClosedFixed}
+                  disabled={pending || selectedClosedFixed || (selectedDayOpen && !canBlock)}
                   onChange={(e) => toggleDayOpen(e.target.checked)}
                   className="peer absolute inset-0 z-10 m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
                 />
@@ -329,10 +338,10 @@ export default function SchedulePage() {
                   <button
                     key={t}
                     type="button"
-                    disabled={pending || isBooked || (selected ? selectedClosedFixed || !selectedDayOpen : false)}
+                    disabled={pending || isBooked || selectedClosedFixed || (on && !canBlock)}
                     title={
                       isBooked
-                        ? "이미 예약된 시간입니다 · 예약 관리에서 확인하세요"
+                        ? "예약 또는 결제 대기 중인 시간입니다"
                         : mixed
                           ? "날짜마다 상태가 달라요 · 누르면 모두 열어요"
                           : undefined
@@ -349,7 +358,7 @@ export default function SchedulePage() {
                     }`}
                   >
                     {t}
-                    {isBooked ? " · 예약됨" : mixed ? " · 일부" : ""}
+                    {isBooked ? " · 예약/대기" : mixed ? " · 일부" : ""}
                   </button>
                 );
               })}
@@ -366,7 +375,7 @@ export default function SchedulePage() {
               </button>
               <button
                 type="button"
-                disabled={pending || (selected ? selectedClosedFixed : false)}
+                disabled={pending || selectedClosedFixed || !canBlock}
                 onClick={() => setAll(false)}
                 className="rounded-lg border border-[var(--line)] bg-[var(--page-bg)] px-2.5 py-1.5 text-[0.74rem] font-semibold text-[var(--ink-soft)] hover:border-[var(--accent)] hover:text-[var(--accent-ink)] disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -375,7 +384,7 @@ export default function SchedulePage() {
               {selected && (
                 <button
                   type="button"
-                  disabled={pending || selectedClosedFixed}
+                  disabled={pending || selectedClosedFixed || (!canBlock && !!selectedInfo?.blocked.length)}
                   onClick={applyToWeekday}
                   className="rounded-lg border border-[var(--line)] bg-[var(--page-bg)] px-2.5 py-1.5 text-[0.74rem] font-semibold text-[var(--ink-soft)] hover:border-[var(--accent)] hover:text-[var(--accent-ink)] disabled:cursor-not-allowed disabled:opacity-40"
                 >

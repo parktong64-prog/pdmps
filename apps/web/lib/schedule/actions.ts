@@ -6,10 +6,13 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TIMES, isClosedDay, dateKey, kstMidnightInstant, kstDateTimeKey } from "@/lib/booking";
-import { blockSlot, reopenSlot } from "@/lib/admin/actions";
+import type { SlotProof } from "./verification";
+import { changeAvailability, DOCTOR_ID, slotAccess } from "./availability";
 import { expireStaleHeldReservations } from "@/lib/payments/toss";
 
-const DOCTOR_ID = "00000000-0000-0000-0000-000000000001";
+export async function canBlockSlots() {
+  return slotAccess();
+}
 
 export type TimeState = "blocked" | "booked" | "pending";
 
@@ -44,50 +47,39 @@ export async function getMonthSlotStates(y: number, m: number): Promise<Record<s
   return map;
 }
 
-/** 하루 전체를 열거나(true) 닫는다(false). 이미 예약된 시간은 건드리지 않는다. */
-export async function setDayOpen(dateStr: string, open: boolean) {
-  for (const time of TIMES) {
-    if (open) await reopenSlot(dateStr, time);
-    else await blockSlot(dateStr, time);
-  }
-  return { ok: true };
+/** 날짜 일괄 변경은 예약 및 결제 대기 중인 시간을 건너뛴다. */
+export async function setDayOpen(dateStr: string, open: boolean, proof?: SlotProof) {
+  return changeAvailability(TIMES.map((time) => ({ dateStr, time, blocked: !open })), true, proof);
 }
 
-/** 특정 시간 하나를 막거나(true) 다시 연다(false). */
-export async function setTimeBlocked(dateStr: string, time: string, blocked: boolean) {
-  return blocked ? blockSlot(dateStr, time) : reopenSlot(dateStr, time);
+export async function setTimeBlocked(dateStr: string, time: string, blocked: boolean, proof?: SlotProof) {
+  return changeAvailability([{ dateStr, time, blocked }], false, proof);
 }
 
-/** 하루의 오픈 시간 목록을 openTimes에 맞춘다 (이미 예약된 시간은 그대로 둠). */
-export async function applyDayPattern(dateStr: string, openTimes: string[]) {
-  const openSet = new Set(openTimes);
-  for (const time of TIMES) {
-    if (openSet.has(time)) await reopenSlot(dateStr, time);
-    else await blockSlot(dateStr, time);
-  }
-  return { ok: true };
+export async function applyDayPattern(dateStr: string, openTimes: string[], proof?: SlotProof) {
+  return applyDayPatterns([{ dateStr, openTimes }], proof);
 }
 
-/** 여러 날짜에 각각의 오픈 시간 패턴을 한 번에 적용한다. */
-export async function applyDayPatterns(items: { dateStr: string; openTimes: string[] }[]) {
-  await Promise.all(items.map((it) => applyDayPattern(it.dateStr, it.openTimes)));
-  return { ok: true };
+export async function applyDayPatterns(items: { dateStr: string; openTimes: string[] }[], proof?: SlotProof) {
+  return changeAvailability(items.flatMap(({ dateStr, openTimes }) =>
+    TIMES.map((time) => ({ dateStr, time, blocked: !openTimes.includes(time) }))
+  ), true, proof);
 }
 
 /** 지정한 월에서 같은 요일(0=일 ... 6=토)에 해당하는 미래 날짜 전체에 동일한 오픈 시간 패턴을 적용. */
-export async function applyWeekdayPattern(y: number, m: number, weekday: number, openTimes: string[]) {
+export async function applyWeekdayPattern(y: number, m: number, weekday: number, openTimes: string[], proof?: SlotProof) {
   const daysInMonth = new Date(y, m + 1, 0).getDate();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  let applied = 0;
+  const items = [];
   for (let d = 1; d <= daysInMonth; d++) {
     const date = new Date(y, m, d);
     if (date.getDay() !== weekday) continue;
     if (date < today) continue;
     if (isClosedDay(date)) continue;
-    await applyDayPattern(dateKey(y, m, d), openTimes);
-    applied++;
+    items.push({ dateStr: dateKey(y, m, d), openTimes });
   }
-  return { ok: true, applied };
+  const result = await applyDayPatterns(items, proof);
+  return { ...result, applied: result.ok ? items.length : 0 };
 }

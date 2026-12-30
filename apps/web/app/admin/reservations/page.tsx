@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useSlotAccess, type SlotAction } from "../useSlotAccess";
 import { StatusPill } from "@/lib/admin/status";
 import { WEEKDAY_LABEL, TIMES, dateKey, isClosedDay, isRedDay, redDayName } from "@/lib/booking";
 import {
@@ -30,6 +31,7 @@ const BASE_MONDAY = mondayOf(new Date());
 type Selected = { y: number; m: number; d: number; time: string; key: string };
 
 export default function ReservationsPage() {
+  const { canBlock, runVerified, verificationDialog } = useSlotAccess();
   // blockIdx*28일만큼 오프셋된 4주치를 보여준다 (0 = 이번 주 + 다음 3주).
   const [blockIdx, setBlockIdx] = useState(0);
   const [slots, setSlots] = useState<Record<string, SlotCell> | null>(null);
@@ -80,13 +82,16 @@ export default function ReservationsPage() {
     setSelection([]);
   }
 
-  async function runAction(fn: () => Promise<{ ok: boolean; error?: string }>, clearSelection = false) {
+  async function runAction(fn: SlotAction, clearSelection = false) {
     setPending(true);
     try {
-      const res = await fn();
+      const res = await runVerified(fn);
+      if (!res) return;
       if (res.error) alert(res.error);
-      if (clearSelection) setSelection([]);
+      if (res.ok && clearSelection) setSelection([]);
       reload();
+    } catch {
+      alert("저장 결과를 확인하지 못했어요. 새로고침해 주세요.");
     } finally {
       setPending(false);
     }
@@ -98,9 +103,10 @@ export default function ReservationsPage() {
 
   return (
     <div className="-mt-7 -mb-7 pt-3 pb-3">
+      {verificationDialog}
       <div className="mb-1.5 flex items-end justify-between">
         <h1 className="font-[family-name:var(--font-display)] text-[1.2rem] font-bold">예약 관리</h1>
-        <div className="text-[0.76rem] text-[var(--ink-soft)]">박동만 원장</div>
+        <div className="text-[0.76rem] text-[var(--ink-soft)]">{canBlock ? "슬롯 차단 시 문자 인증" : "예약 차단은 지정 담당자만 가능해요"}</div>
       </div>
 
       <div className="mb-1.5 rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-2">
@@ -178,7 +184,7 @@ export default function ReservationsPage() {
             selection={selection}
             cellData={cellData}
             pending={pending}
-            onBlock={(items) => runAction(() => blockSlots(toRefs(items)), true)}
+            onBlock={canBlock ? (items) => runAction((proof) => blockSlots(toRefs(items), proof), true) : undefined}
             onReopen={(items) => runAction(() => reopenSlots(toRefs(items)), true)}
             onClear={() => setSelection([])}
           />
@@ -193,7 +199,7 @@ export default function ReservationsPage() {
             cell={cellData(new Date(selected.y, selected.m, selected.d), selected.time)}
             pending={pending}
             onCancel={() => runAction(() => cancelReservationSlot(selected.key.split("_")[0], selected.time))}
-            onBlock={() => runAction(() => blockSlot(selected.key.split("_")[0], selected.time))}
+            onBlock={canBlock ? () => runAction((proof) => blockSlot(selected.key.split("_")[0], selected.time, proof)) : undefined}
             onReopen={() => runAction(() => reopenSlot(selected.key.split("_")[0], selected.time))}
             onCreate={(v) =>
               runAction(() => createAdminReservation({ dateStr: selected.key.split("_")[0], time: selected.time, ...v }))
@@ -307,7 +313,7 @@ function SlotDetail({
   cell: SlotCell;
   pending: boolean;
   onCancel: () => void;
-  onBlock: () => void;
+  onBlock?: () => void;
   onReopen: () => void;
   onCreate: (v: { name: string; phone: string; email: string; procedureName: string; notify: boolean }) => void;
   onReschedule: (v: { toDateStr: string; toTime: string; notify: boolean }) => void;
@@ -402,16 +408,18 @@ function SlotDetail({
           <span className="min-w-14 shrink-0 whitespace-nowrap text-[var(--ink-soft)]">상태</span>
           <StatusPill status="progress" label="예약 가능" />
         </div>
-        <div className="mt-2">
-          <button
-            type="button"
-            disabled={pending}
-            onClick={onBlock}
-            className="rounded-lg bg-[var(--accent-soft)] px-3.5 py-2 text-[0.8rem] font-bold text-[var(--accent-ink)] disabled:opacity-50"
-          >
-            슬롯 막기
-          </button>
-        </div>
+        {onBlock && (
+          <div className="mt-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={onBlock}
+              className="rounded-lg bg-[var(--accent-soft)] px-3.5 py-2 text-[0.8rem] font-bold text-[var(--accent-ink)] disabled:opacity-50"
+            >
+              슬롯 막기
+            </button>
+          </div>
+        )}
       </div>
       <ManualBookingForm key={selected.key} pending={pending} onCreate={onCreate} />
     </div>
@@ -564,7 +572,7 @@ function BulkDetail({
   selection: Selected[];
   cellData: (d: Date, time: string) => SlotCell;
   pending: boolean;
-  onBlock: (items: Selected[]) => void;
+  onBlock?: (items: Selected[]) => void;
   onReopen: (items: Selected[]) => void;
   onClear: () => void;
 }) {
@@ -586,7 +594,7 @@ function BulkDetail({
         ))}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        {openItems.length > 0 && (
+        {onBlock && openItems.length > 0 && (
           <button
             type="button"
             disabled={pending}
