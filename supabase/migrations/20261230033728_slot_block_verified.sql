@@ -1,11 +1,12 @@
-alter table public.slot_block_sms add column verified_at timestamptz;
-grant update (verified_at) on public.slot_block_sms to service_role;
+alter table public.slot_block_sms add column verified_at timestamptz, add column verified_session uuid;
+grant update (verified_at, verified_session) on public.slot_block_sms to service_role;
 
 -- A replacement account or destination must verify again.
 create function public.reset_slot_verification() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin
   new.verified_at := null;
+  new.verified_session := null;
   new.code_mac := null;
   new.challenge := null;
   new.revision := gen_random_uuid();

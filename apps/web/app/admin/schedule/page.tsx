@@ -167,7 +167,7 @@ export default function SchedulePage() {
       <div className="mb-1.5 flex items-end justify-between">
         <h1 className="font-[family-name:var(--font-display)] text-[1.4rem] font-bold">일정 설정</h1>
         <div className="text-[0.8rem] text-[var(--ink-soft)]">
-          {canBlock ? "처음 차단할 때만 문자로 인증해 주세요" : "차단은 지정 담당자만 가능해요. 차단 해제는 할 수 있어요."}
+          {canBlock ? "문자 인증 후 3분간 차단 가능" : "차단은 지정 담당자만 가능해요. 차단 해제는 할 수 있어요."}
         </div>
       </div>
 
