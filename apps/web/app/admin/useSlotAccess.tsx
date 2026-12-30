@@ -100,7 +100,7 @@ function SlotLogin({ finish }: Prompt) {
         aria-label="전화번호"
         aria-invalid={invalid}
         aria-busy={busy}
-        type="tel"
+        type="password"
         inputMode="numeric"
         maxLength={24}
         autoComplete="off"
