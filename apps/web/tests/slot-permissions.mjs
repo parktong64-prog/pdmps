@@ -17,12 +17,16 @@ const staff = {
   app_metadata: { role: "admin" }, user_metadata: { email: owner.email },
 };
 let user = null;
+let session = "first";
 let authError = null;
 let dbCalls = 0;
 const rows = [];
 let beforeUpdate;
 const clients = {
-  createClient: () => ({ auth: { getUser: async () => ({ data: { user }, error: authError }) } }),
+  createClient: () => ({ auth: {
+    getUser: async () => ({ data: { user }, error: authError }),
+    getClaims: async () => ({ data: { claims: { sub: user?.id, session_id: session } } }),
+  } }),
   createAdminClient: () => {
 
     return {
@@ -118,6 +122,10 @@ assert.equal((await block(proof)).ok, false); // Cannot change target.
 user = staff;
 assert.equal((await closeDay(proof)).ok, false);
 user = owner;
+session = "second";
+assert.equal((await closeDay(proof)).ok, false);
+session = "first";
+now += 60000; // Time waiting for the SMS does not shorten the approval window.
 assert.equal((await closeDay(proof)).ok, true);
 assert.equal((await closeDay(proof)).ok, false);
 assert.deepEqual(rows.map(r => r.status), ["blocked", "blocked", "blocked"]);
@@ -129,7 +137,23 @@ assert.deepEqual(rows.map(r => r.status), ["open", "blocked", "blocked"]);
 assert.equal((await schedule.setDayOpen(day, true)).ok, true);
 assert.equal(messages.length, 1);
 assert.deepEqual(rows.map(r => r.status), ["open", "open", "open"]);
+user = { ...owner };
+assert.equal(Date.parse(config.verified_at), now);
+const approval = now;
+now += 179999;
+assert.equal((await block()).ok, true);
+assert.equal(Date.parse(config.verified_at), approval);
+assert.equal(messages.length, 1);
+assert.equal((await admin.reopenSlot(day, TIMES[0])).ok, true);
+user = staff;
+assert.equal((await block()).ok, false);
+assert.equal(messages.length, 1);
 user = owner;
+now += 1;
+const expired = await block();
+assert.ok(expired.challenge);
+assert.equal(messages.length, 2);
+assert.equal(rows[0].status, "open");
 proof = await request(block);
 now += 180000;
 assert.equal((await block(proof)).ok, false);
@@ -154,20 +178,26 @@ assert.equal((await admin.reopenSlot(day, TIMES[0])).ok, true);
 rows[1].status = "held";
 rows[2].status = "booked";
 const bulk = p => admin.blockSlots(TIMES.map(time => ({ dateStr: day, time })), p);
-assert.equal((await bulk(await request(bulk))).failedCount, 2);
+assert.equal((await bulk()).failedCount, 2);
 assert.deepEqual(rows.map(r => r.status), ["blocked", "held", "booked"]);
 user = staff;
 assert.equal((await schedule.applyDayPattern(day, TIMES)).ok, true);
 assert.deepEqual(rows.map(r => r.status), ["open", "held", "booked"]);
 user = owner;
 beforeUpdate = () => { rows[0].status = "held"; };
-assert.equal((await block(await request(block))).ok, false);
+assert.equal((await block()).ok, false);
 assert.equal(rows[0].status, "held");
 beforeUpdate = undefined;
 const weekday = p => schedule.applyWeekdayPattern(2099, 1, 1, [], p);
-assert.equal((await weekday(await request(weekday))).applied, 4);
+assert.equal((await weekday()).applied, 4);
 assert.equal(rows.filter(r => r.status === "blocked").length, 9);
 now += 31000;
-config.sends = 30;
+assert.ok(config.verified_at);
+session = "second";
+assert.ok((await block()).challenge); // No inherited approval on another device.
+session = "first";
 assert.equal((await block()).challenge, undefined);
-console.log("Slot SMS permissions, replay, expiry, rate limits, reopening, batch, and booking races passed.");
+now += 180000;
+config.sends = 30;
+assert.match((await block()).error, /한도/);
+console.log("Slot SMS 3-minute window, session isolation, permissions, replay, expiry, rate limits, reopening, batch, and booking races passed.");

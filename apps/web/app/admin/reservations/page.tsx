@@ -106,7 +106,7 @@ export default function ReservationsPage() {
       {verificationDialog}
       <div className="mb-1.5 flex items-end justify-between">
         <h1 className="font-[family-name:var(--font-display)] text-[1.2rem] font-bold">예약 관리</h1>
-        <div className="text-[0.76rem] text-[var(--ink-soft)]">{canBlock ? "슬롯 차단 시 문자 인증" : "예약 차단은 지정 담당자만 가능해요"}</div>
+        <div className="text-[0.76rem] text-[var(--ink-soft)]">{canBlock ? "문자 인증 후 3분간 차단 가능" : "예약 차단은 지정 담당자만 가능해요"}</div>
       </div>
 
       <div className="mb-1.5 rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-2">

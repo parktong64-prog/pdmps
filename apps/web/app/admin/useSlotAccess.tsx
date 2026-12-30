@@ -61,7 +61,7 @@ function CodeDialog({ finish, error }: Prompt) {
       <form onSubmit={(event) => { event.preventDefault(); if (code.length === 6) finish(code); }}>
         <h2 id="slot-auth-title" className="mb-2 text-lg font-bold">예약 차단 문자 인증</h2>
         <p id="slot-auth-instructions" className="mb-4 text-sm text-[var(--ink-soft)]">
-          담당자 휴대폰으로 보낸 인증번호 6자리를 3분 안에 입력해 주세요. 취소하면 일정은 바뀌지 않아요.
+          담당자 휴대폰으로 보낸 6자리 번호를 3분 안에 입력해 주세요. 인증 후 3분 동안은 이 기기에서 추가 인증 없이 차단할 수 있어요.
         </p>
         <input aria-label="인증번호 6자리" autoComplete="one-time-code" inputMode="numeric"
           placeholder="인증번호 6자리" value={code} maxLength={6} required pattern="[0-9]{6}"
