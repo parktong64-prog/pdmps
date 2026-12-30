@@ -63,60 +63,52 @@ function SlotLogin({ finish }: Prompt) {
   const ref = useRef<HTMLDialogElement>(null);
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [invalid, setInvalid] = useState(false);
+
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();
   }, []);
 
-  async function submit(value: string) {
-    if (busy || !value.trim()) return;
+  async function enter(value: string) {
+    if (busy) return;
+    setPhone(value);
+    setInvalid(false);
+    if (!/^(010|\+8210)\d{8}$/.test(value.trim().replace(/[ -]/g, ""))) return;
+
     setBusy(true);
-    setError("");
-    try {
-      const result = await loginSlotAdmin(value);
-      if (result.ok) finish(true);
-      else setError(result.error || "로그인에 실패했어요.");
-    } catch {
-      setError("연결을 확인하고 다시 시도해 주세요.");
-    } finally {
-      setPhone("");
-      setBusy(false);
+    const result = await loginSlotAdmin(value).catch(() => null);
+    if (result?.ok) {
+      finish(true);
+      return;
     }
+    setPhone("");
+    setInvalid(true);
+    setBusy(false);
   }
 
   return (
-    <dialog ref={ref} aria-labelledby="slot-auth-title" aria-describedby="slot-auth-instructions"
+    <dialog
+      ref={ref}
+      aria-label="관리자 로그인"
       onCancel={(event) => { event.preventDefault(); if (!busy) finish(false); }}
-      className="m-auto w-[min(92vw,390px)] rounded-2xl bg-[var(--card-bg)] p-6 text-[var(--ink)] shadow-xl backdrop:bg-black/40">
-      <form onSubmit={(e) => { e.preventDefault(); void submit(phone); }} className="ph-no-capture" autoComplete="off">
-        <h2 id="slot-auth-title" className="mb-2 text-lg font-bold">슬롯 차단 관리자 로그인</h2>
-        <p id="slot-auth-instructions" className="mb-5 text-sm leading-relaxed text-[var(--ink-soft)]">
-          등록한 전화번호를 입력하면 3분 동안 예약 시간을 차단할 수 있어요.
-        </p>
-        <fieldset disabled={busy} className="min-w-0">
-          <label htmlFor="slot-phone" className="mb-1 block text-sm font-semibold">담당자 전화번호</label>
-          <input id="slot-phone" type="tel" inputMode="numeric" maxLength={24} required autoComplete="off"
-            placeholder="전화번호 11자리" value={phone}
-            onChange={(e) => {
-              const value = e.target.value;
-              setPhone(value);
-              setError("");
-              if (/^(010|\+8210)\d{8}$/.test(value.trim().replace(/[ -]/g, ""))) void submit(value);
-            }}
-            className="w-full rounded-[9px] border border-[var(--line)] px-[13px] py-[11px] text-base outline-none focus:border-[var(--accent)]" />
-          {error && <p role="alert" className="mt-3 text-sm text-[var(--danger)]">{error}</p>}
-          <div className="mt-6 flex justify-end gap-2 text-sm">
-            <button type="button" className="rounded-lg border border-[var(--line)] px-4 py-2.5"
-              onClick={() => finish(false)}>취소</button>
-            <button type="submit" disabled={busy || !phone.trim()}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white disabled:opacity-40">
-              {busy ? "확인 중…" : "로그인"}
-            </button>
-          </div>
-        </fieldset>
-      </form>
+      onClick={(event) => { if (!busy && event.target === event.currentTarget) finish(false); }}
+      className="m-auto w-[min(86vw,320px)] rounded-xl border-0 bg-transparent p-0 shadow-xl backdrop:bg-black/40"
+    >
+      <input
+        aria-label="전화번호"
+        aria-invalid={invalid}
+        aria-busy={busy}
+        type="tel"
+        inputMode="numeric"
+        maxLength={24}
+        autoComplete="off"
+        readOnly={busy}
+        value={phone}
+        onChange={(event) => void enter(event.target.value)}
+        className="ph-no-capture block w-full rounded-xl border border-[var(--line)] bg-[var(--card-bg)] px-4 py-3 text-center text-lg tracking-wider text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+      />
     </dialog>
   );
 }
