@@ -12,15 +12,15 @@ import {
   formatDateTimeKST,
   kstMidnightUTC,
 } from "@/lib/admin/time";
-import { kstInstant, kstMidnightInstant, kstDateTimeKey, isClosedDay, isSlotInPast, TIMES, alimtalkLabels } from "@/lib/booking";
+import { kstMidnightInstant, kstDateTimeKey, isClosedDay, isSlotInPast, TIMES, alimtalkLabels } from "@/lib/booking";
 import { sendReservationConfirmedAlimtalk, sendRescheduledAlimtalk } from "@/lib/notifications/alimtalk";
 import { expireStaleHeldReservations } from "@/lib/payments/toss";
 import { parseLang, type Lang } from "@/lib/i18n/patient";
 import { FUNNEL_LANGS, type FunnelLang } from "@/lib/admin/stats-langs";
+import type { SlotProof } from "@/lib/schedule/verification";
+import { changeAvailability, DOCTOR_ID, findSlotDate, type SlotRef } from "@/lib/schedule/availability";
 
-const SLOT_DURATION_MIN = 90;
-// 현재 단일 시술 · 단일 원장 체계이므로 seed.sql의 고정 id를 그대로 사용한다.
-const DOCTOR_ID = "00000000-0000-0000-0000-000000000001";
+export type { SlotRef } from "@/lib/schedule/availability";
 
 function revenueLabel(sum: number) {
   if (sum >= 1_000_000) return `${(sum / 1_000_000).toFixed(1)}M`;
@@ -262,14 +262,6 @@ export async function getWeekSlots(y: number, m: number, d: number): Promise<Rec
   return map;
 }
 
-function findSlotDate(dateStr: string, time: string) {
-  // dateStr/time은 KST 기준 값이므로 kstInstant로 변환한다 — new Date(y, m-1, d, hh, mm)는
-  // 서버(UTC)에서 그 벽시계 값을 UTC로 해석해버려 실제 저장된 시각과 9시간 어긋난다.
-  const start = kstInstant(dateStr, time);
-  const end = new Date(start.getTime() + SLOT_DURATION_MIN * 60 * 1000);
-  return { start, end };
-}
-
 export async function cancelReservationSlot(dateStr: string, time: string) {
   const supabase = createAdminClient();
   const { start } = findSlotDate(dateStr, time);
@@ -302,43 +294,20 @@ export async function cancelReservationSlot(dateStr: string, time: string) {
   return { ok: true };
 }
 
-export async function blockSlot(dateStr: string, time: string) {
-  const supabase = createAdminClient();
-  const { start, end } = findSlotDate(dateStr, time);
-  const { data: existing } = await supabase
-    .from("reservation_slots")
-    .select("id, status")
-    .eq("staff_id", DOCTOR_ID)
-    .eq("start_at", start.toISOString())
-    .maybeSingle();
-
-  if (existing) {
-    if (existing.status === "booked") return { ok: false, error: "이미 예약이 있는 슬롯입니다." };
-    await supabase.from("reservation_slots").update({ status: "blocked" }).eq("id", existing.id);
-  } else {
-    // procedures 테이블은 현재 단일 시술이므로 활성 시술 id를 조회해 넣는다.
-    const { data: procedure } = await supabase.from("procedures").select("id").eq("is_active", true).limit(1).maybeSingle();
-    await supabase.from("reservation_slots").insert({
-      procedure_id: procedure?.id ?? null,
-      staff_id: DOCTOR_ID,
-      start_at: start.toISOString(),
-      end_at: end.toISOString(),
-      status: "blocked",
-    });
-  }
-  return { ok: true };
+export async function blockSlot(dateStr: string, time: string, proof?: SlotProof) {
+  return changeAvailability([{ dateStr, time, blocked: true }], false, proof);
 }
 
 export async function reopenSlot(dateStr: string, time: string) {
-  const supabase = createAdminClient();
-  const { start } = findSlotDate(dateStr, time);
-  await supabase
-    .from("reservation_slots")
-    .update({ status: "open" })
-    .eq("staff_id", DOCTOR_ID)
-    .eq("start_at", start.toISOString())
-    .eq("status", "blocked");
-  return { ok: true };
+  return changeAvailability([{ dateStr, time, blocked: false }]);
+}
+
+export async function blockSlots(items: SlotRef[], proof?: SlotProof) {
+  return changeAvailability(items.map(({ dateStr, time }) => ({ dateStr, time, blocked: true })), false, proof);
+}
+
+export async function reopenSlots(items: SlotRef[]) {
+  return changeAvailability(items.map(({ dateStr, time }) => ({ dateStr, time, blocked: false })));
 }
 
 /** 전화번호 숫자만 뽑아 환자 예약 화면과 같은 하이픈 형식(010-1234-5678)으로 맞춘다. 형식이 안 맞으면 null. */
@@ -649,21 +618,6 @@ export async function rescheduleReservation(input: {
       error: "날짜는 변경됐지만 환자에게 보내는 안내 발송에 실패했습니다. 알림톡 발송 화면에서 다시 보내주세요.",
     };
   }
-  return { ok: true };
-}
-
-export type SlotRef = { dateStr: string; time: string };
-
-/** 여러 슬롯을 한 번에 막는다. 이미 예약된 슬롯 등 실패한 항목은 건너뛰고 첫 오류 메시지를 함께 돌려준다. */
-export async function blockSlots(items: SlotRef[]) {
-  const results = await Promise.all(items.map((it) => blockSlot(it.dateStr, it.time)));
-  const failed = results.filter((r) => !r.ok);
-  return { ok: failed.length === 0, error: failed[0]?.error, failedCount: failed.length };
-}
-
-/** 여러 슬롯의 차단을 한 번에 푼다. */
-export async function reopenSlots(items: SlotRef[]) {
-  await Promise.all(items.map((it) => reopenSlot(it.dateStr, it.time)));
   return { ok: true };
 }
 
