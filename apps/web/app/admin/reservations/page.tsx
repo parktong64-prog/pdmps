@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { useSlotAccess, type SlotAction } from "../useSlotAccess";
+import { useCanBlockNow, type SlotAction } from "../useSlotAccess";
 import { StatusPill } from "@/lib/admin/status";
 import { WEEKDAY_LABEL, TIMES, dateKey, isClosedDay, isRedDay, redDayName } from "@/lib/booking";
 import {
@@ -31,7 +31,7 @@ const BASE_MONDAY = mondayOf(new Date());
 type Selected = { y: number; m: number; d: number; time: string; key: string };
 
 export default function ReservationsPage() {
-  const { canBlock, runVerified, verificationDialog } = useSlotAccess();
+  const canBlockNow = useCanBlockNow();
   // blockIdx*28일만큼 오프셋된 4주치를 보여준다 (0 = 이번 주 + 다음 3주).
   const [blockIdx, setBlockIdx] = useState(0);
   const [slots, setSlots] = useState<Record<string, SlotCell> | null>(null);
@@ -85,8 +85,8 @@ export default function ReservationsPage() {
   async function runAction(fn: SlotAction, clearSelection = false) {
     setPending(true);
     try {
-      const res = await runVerified(fn);
-      if (!res) return;
+      const res = await fn();
+      if (res.ignored) return;
       if (res.error) alert(res.error);
       if (res.ok && clearSelection) setSelection([]);
       reload();
@@ -103,10 +103,9 @@ export default function ReservationsPage() {
 
   return (
     <div className="-mt-7 -mb-7 pt-3 pb-3">
-      {verificationDialog}
       <div className="mb-1.5 flex items-end justify-between">
         <h1 className="font-[family-name:var(--font-display)] text-[1.2rem] font-bold">예약 관리</h1>
-        <div className="text-[0.76rem] text-[var(--ink-soft)]">{canBlock ? "관리자 별도 로그인 후 3분간 차단 가능" : "예약 차단은 지정 담당자만 가능해요"}</div>
+        <div className="text-[0.76rem] text-[var(--ink-soft)]">박동만 원장</div>
       </div>
 
       <div className="mb-1.5 rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-2">
@@ -184,7 +183,7 @@ export default function ReservationsPage() {
             selection={selection}
             cellData={cellData}
             pending={pending}
-            onBlock={canBlock ? (items) => runAction(() => blockSlots(toRefs(items)), true) : undefined}
+            onBlock={(items) => { if (canBlockNow()) runAction(() => blockSlots(toRefs(items)), true); }}
             onReopen={(items) => runAction(() => reopenSlots(toRefs(items)), true)}
             onClear={() => setSelection([])}
           />
@@ -199,7 +198,7 @@ export default function ReservationsPage() {
             cell={cellData(new Date(selected.y, selected.m, selected.d), selected.time)}
             pending={pending}
             onCancel={() => runAction(() => cancelReservationSlot(selected.key.split("_")[0], selected.time))}
-            onBlock={canBlock ? () => runAction(() => blockSlot(selected.key.split("_")[0], selected.time)) : undefined}
+            onBlock={() => { if (canBlockNow()) runAction(() => blockSlot(selected.key.split("_")[0], selected.time)); }}
             onReopen={() => runAction(() => reopenSlot(selected.key.split("_")[0], selected.time))}
             onCreate={(v) =>
               runAction(() => createAdminReservation({ dateStr: selected.key.split("_")[0], time: selected.time, ...v }))
