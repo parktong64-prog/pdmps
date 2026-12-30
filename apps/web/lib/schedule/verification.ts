@@ -15,7 +15,7 @@ const unavailable = "인증 정보를 확인할 수 없어요. 잠시 후 다시
 
 export async function getBlockConfig(userId: string) {
   const { data, error } = await createAdminClient().from("slot_block_sms")
-    .select("owner_id, phone, revision, challenge, code_mac, attempts, sent_at, window_start, sends")
+    .select("owner_id, phone, verified_at, revision, challenge, code_mac, attempts, sent_at, window_start, sends")
     .eq("owner_id", userId).maybeSingle();
   if (error) throw new Error(unavailable);
   return data;
@@ -28,13 +28,16 @@ export async function verifyBlock(userId: string, changes: Change[], skipReserve
   const deny = (error: string) => ({ ok: false, error });
   const row = await getBlockConfig(userId);
   if (!row) return deny("예약 차단은 지정된 담당자만 할 수 있어요.");
+  if (row.verified_at) {
+    return proof === undefined ? { ok: true } : deny("이미 인증됐어요. 일정을 다시 확인해 주세요.");
+  }
   const key = process.env.SOLAPI_API_SECRET;
   if (!key || !/^010\d{8}$/.test(row.phone)) return deny(unavailable);
   const now = Date.now();
   const db = createAdminClient();
   const mac = (challenge: string, code: string) =>
     createHmac("sha256", key).update(JSON.stringify([
-      "slot-block-v1", userId, row.phone, challenge, code, skipReserved,
+      "slot-block-enroll-v1", userId, row.phone, challenge, code, skipReserved,
       changes.map(({ dateStr, time, blocked }) => [dateStr, time, blocked]),
     ])).digest();
   const save = async (values: Record<string, unknown>) => {
@@ -62,7 +65,7 @@ export async function verifyBlock(userId: string, changes: Change[], skipReserve
     const label = first.dateStr.slice(5).replace("-", "/") + " " + first.time;
     const result = await sendSms({
       to: row.phone,
-      text: `[박동만성형외과] 예약 차단 ${label}${blocks.length > 1 ? " 등 " + blocks.length + "건" : ""} 인증번호 ${code} (3분) 타인 공유 금지`,
+      text: `[박동만성형외과] 차단 권한 최초 인증 ${label}${blocks.length > 1 ? " 등 " + blocks.length + "건" : ""} 인증번호 ${code} (3분) 공유금지`,
     });
     if (!result.ok) {
       await db.from("slot_block_sms").update({ code_mac: null, challenge: null, revision: randomUUID() })
@@ -81,7 +84,7 @@ export async function verifyBlock(userId: string, changes: Change[], skipReserve
   const valid = expected.length === 32 && timingSafeEqual(expected, mac(row.challenge, proof.code));
   const attempts = row.attempts + 1;
   if (!await save(valid || attempts >= 5
-    ? { challenge: null, code_mac: null, attempts }
+    ? { challenge: null, code_mac: null, attempts, verified_at: valid ? new Date(now).toISOString() : null }
     : { attempts })) return deny("이미 처리된 요청입니다. 일정을 다시 확인해 주세요.");
   if (valid) return { ok: true };
   if (attempts >= 5) return deny("인증번호를 5회 잘못 입력했어요. 차단을 다시 요청해 주세요.");
