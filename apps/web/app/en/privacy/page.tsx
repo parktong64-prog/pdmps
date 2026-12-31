@@ -30,6 +30,7 @@ export default function EnPrivacyPage() {
         <p>· Analyzing usage statistics and improving the Service</p>
       </Section>
       <Section title="3. Retention period">
+        <p>We remove unbooked contact details after processing, unless they are needed for another booking or consultation. For 30 days after an email is accepted for sending, our payment notice log shows only a masked name and email address.</p>
         <p>
           We delete personal information without delay once the purpose of collection has been achieved. However, the
           following records are kept for the periods required by law:
@@ -50,6 +51,7 @@ export default function EnPrivacyPage() {
           · Supabase, Vercel: data storage and website operation (these providers may use servers outside Korea, and your
           information may be transferred and stored there)
         </p>
+        <p>· Resend processes booking-related email, including payment failure notices. Data may be processed outside Korea.</p>
         <p>· PostHog: usage statistics analysis (may use servers outside Korea)</p>
       </Section>
       <Section title="5. Your rights">

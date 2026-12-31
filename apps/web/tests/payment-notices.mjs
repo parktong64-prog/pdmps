@@ -7,12 +7,29 @@ import ts from "typescript";
 
 const env = { VERCEL_ENV: "production", TOSS_SECRET_KEY: "live_mock", SOLAPI_API_KEY: "stub", SOLAPI_API_SECRET: "stub", SOLAPI_SENDER_PHONE: "stub" };
 let now, row, responses, phone, outcome, calls, rebook;
+let senderReady=false, mailCalls=0, mailTo, mailState, mailCurrency;
+const mailSender="booking@notice.parkdongman.com";
 class Clock extends Date { static now() { return now; } }
 const mockFetch = async (url, init) => {
   if (url.startsWith("https://api.tosspayments.com/v1/payments/orders/")) {
     if (responses === "missing") return Response.json({code:"NOT_FOUND_PAYMENT"}, {status:404});
-    return Response.json({status:responses, orderId:"o", currency:"KRW", totalAmount:50000});
+    return Response.json({status:responses, orderId:"o", currency:mailCurrency ?? "KRW", totalAmount:row.amount});
   }
+  if (url==="https://api.resend.com/emails") {
+    mailCalls++;
+    const body = JSON.parse(init.body);
+    assert.deepEqual(body.to,[mailTo]);
+    assert.equal(body.from,"PDM Plastic Surgery <"+mailSender+">");
+    assert.equal(body.reply_to,"pspdm0308@naver.com");
+    assert.equal(init.headers["Idempotency-Key"],"payment-notice/o");
+    const copy=modules["@/lib/i18n/patient"].foreignText(row.lang).fail;
+    assert.equal(copy.subject,body.subject);
+    for (const value of [copy.apology,copy.release,copy.retryHelp,"+82-10-5617-8888"]) assert.ok(body.text.includes(value));
+    assert.deepEqual(body.text.match(/https?:\/\/\S+/g),["https://booking.parkdongman.com/"+row.lang+"/consult/schedule"]);
+    assert.ok(!body.text.includes(mailTo) && !body.text.includes("010-") && !body.text.includes("paymentKey"));
+    return Response.json({id:"mail"});
+  }
+  if (url==="https://api.resend.com/emails/mail") return Response.json({id:"mail",last_event:mailState});
   if (url.includes("/list?")) return Response.json({messageList:{m:{messageId:"m", statusCode:"4000"}}});
   assert.equal(url, "https://api.solapi.com/messages/v4/send");
   calls++;
@@ -41,10 +58,14 @@ function load(name) {
   return exp;
 }
 modules["@/lib/business"] = load("../business");
-load("text-utils"); load("sms");
+modules["./patient.zh"]=load("../i18n/patient.zh");
+modules["./patient.ru"]=load("../i18n/patient.ru");
+modules["@/lib/i18n/patient"]=load("../i18n/patient");
+load("text-utils"); load("sms");load("payment-email");
 const {registerPaymentCheck,recordDecline,runPaymentNotices} = load("payment-failure");
 const db = {
-  from() {
+  from(table) {
+    if(table==="payment_notice_email_sender")return {select(){return this;},maybeSingle(){return {data:senderReady?{sender:mailSender}:null};}};
     let match = true, changes;
     return {
       insert(job) { row = {...job,created_at:new Date(now).toISOString(),state:"checking"}; return {}; },
@@ -58,7 +79,7 @@ const db = {
   },
   rpc() {
     if(rebook || row.state!=="waiting")return {data:null};
-    row.state="sending"; return {data:phone};
+    row.state="sending"; return {data:row.lang==="ko"?phone:mailTo};
   }
 };
 const hour=3600000;
@@ -93,3 +114,39 @@ for(const test of ["paid","rebook","changed","timeout","ambiguous","refused"]) {
   else {assert.equal(calls,1);assert.equal(row.state,test==="refused"?"failed":"unknown");}
 }
 console.log("Payment checks, KST hours, claims, deduplication, suppression and delivery states passed.");
+
+env.RESEND_API_KEY="stub";
+delete env.SOLAPI_API_KEY;
+async function setupMail(lang, address="case@clinic.invalidhost") {
+  await start();
+  row=null;mailCalls=0;mailTo=address;mailState="delivered";mailCurrency="USD";
+  await registerPaymentCheck(db,"o","p",mailTo,"Jan",50,lang);
+}
+for (const lang of ["en","zh","ru"]) {
+  senderReady=false;
+  await setupMail(lang);
+  assert.equal(row.lang,lang);
+  assert.ok(!JSON.stringify(row).includes(mailTo));
+  await run();assert.equal(row.state,"waiting");
+  now+=48*hour;await run();assert.equal(row.state,"waiting");assert.equal(mailCalls,0);
+  senderReady=true;now+=hour;await Promise.all([run(),run()]);
+  assert.equal(row.state,"accepted");assert.equal(mailCalls,1);assert.equal(calls,0);
+  now+=hour;await run();assert.equal(row.state,"delivered");
+}
+for(const failure of ["changed","paid","rebook","currency","night","early","bounce"]) {
+  await setupMail("en");
+  if(failure==="currency") mailCurrency="KRW";
+  await run();
+  now+=(failure==="early"?47:failure==="night"?59:48)*hour;
+  if(failure==="changed") mailTo="other@clinic.invalidhost";
+  if(failure==="paid") responses="DONE";
+  if(failure==="rebook") rebook=true;
+  if(failure==="bounce") mailState="bounced";
+  await run();await run();
+  assert.equal(mailCalls,failure==="bounce"?1:0,failure);assert.equal(calls,0);
+  if(failure==="bounce") assert.equal(row.state,"failed");
+}
+for(const address of ["a@example.com","a@b.com,c@d.com","a@b.com\n"]){
+  await setupMail("ru",address);assert.equal(row,null);
+}
+console.log("Foreign USD, language, sender gate, delivery and email-only suppression checks passed.");

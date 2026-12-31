@@ -21,7 +21,7 @@ try{
  await build('i18n/patient.zh.ts','patient.zh.mjs');
  await build('i18n/patient.ru.ts','patient.ru.mjs');
  await build('i18n/patient.ts','patient.mjs',[[/"@\/lib\/business"/g,'"./business.mjs"'],[/"\.\/patient.zh"/g,'"./patient.zh.mjs"'],[/"\.\/patient.ru"/g,'"./patient.ru.mjs"']]);
- const stubs=`export const registerPaymentCheck=async()=>{}; export const recordDecline=async()=>{}; export const TIMES=["13:00"]; export const isClosedDay=()=>false; export const isSlotInPast=()=>false;
+ const stubs=`export const registerPaymentCheck=async(...args)=>{globalThis.__checks.push(args)}; export const recordDecline=async()=>{}; export const TIMES=["13:00"]; export const isClosedDay=()=>false; export const isSlotInPast=()=>false;
  export const alimtalkLabels=()=>({dateLabel:"mock",timeLabel:"mock"});
  export const sendReservationNotificationEmail=async()=>({ok:true});
  export const sendReservationConfirmedAlimtalk=async()=>({ok:true});
@@ -34,7 +34,7 @@ try{
  process.env.TOSS_SECRET_KEY='mock-only';
  let tables,id,pgCalls;
  function reset(amount=50000){
-  id=0;pgCalls=0;
+  id=0;pgCalls=0;globalThis.__checks=[];
   tables={procedures:[{id:'proc',deposit_amount:amount,is_active:true}],staff:[{id:'doc',role:'doctor',is_active:true}],patients:[],consultations:[],reservation_slots:[],reservations:[],payments:[],notifications:[],admin_alerts:[]};
  }
  class Q {
@@ -86,8 +86,8 @@ try{
  for(const lang of ['ko','en','zh','ru']){
   reset();
   const data=lang==='ko'?input(lang,50000,'KRW'):input(lang,50,'USD');
-  const submit=noticeConfirmed=>POST(new Request('http://localhost/api/reservations',{
-   method:'POST',body:JSON.stringify({...data,noticeConfirmed,bookingSource:lang==='ko'?'youtube':'admin'}),
+  const submit=(noticeConfirmed,contactConsent)=>POST(new Request('http://localhost/api/reservations',{
+   method:'POST',body:JSON.stringify({...data,noticeConfirmed,contactConsent,bookingSource:lang==='ko'?'youtube':'admin'}),
   }));
   for(const value of [undefined,false,null,'true',1]){
    const response=await submit(value);
@@ -96,6 +96,11 @@ try{
   }
   const response=await submit(true);
   check(response.ok && !!(await response.json()).orderId && tables.payments.length===1,'confirmed checkout creates one order');
+  check(globalThis.__checks.length===(lang==='ko'?1:0),'no email check without consent');
+  if(lang!=='ko'){
+   reset();const consented=await submit(true,true);
+   check(consented.ok&&globalThis.__checks.length===1&&globalThis.__checks[0][3]===data.email&&globalThis.__checks[0][6]===lang,'consented foreign checkout enqueues email in the booking language');
+  }
   check(tables.reservations[0].booking_source===(lang==='ko'?'youtube':'unknown'),'save only validated channels');
  }
  for(const fee of [50000,70000,100000]){

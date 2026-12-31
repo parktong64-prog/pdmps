@@ -38,6 +38,7 @@ modules["@/lib/business"] = load("lib/business.ts");
 modules["./patient.zh"] = load("lib/i18n/patient.zh.ts");
 modules["./patient.ru"] = load("lib/i18n/patient.ru.ts");
 modules["@/lib/i18n/patient"] = load("lib/i18n/patient.ts");
+modules["../ForeignPaymentHelp"] = load("app/consult/checkout/ForeignPaymentHelp.tsx");
 modules["./guideImage"] = load("app/consult/checkout/success/guideImage.ts");
 const { default: SaveGuideImage } = load("app/consult/checkout/success/SaveGuideImage.tsx");
 let imageProps;
@@ -51,6 +52,13 @@ modules["./VisitGuide"] = load("app/consult/checkout/success/VisitGuide.tsx");
 const { default: SuccessContent } = load("app/consult/checkout/success/SuccessContent.tsx");
 
 for (const [lang, parking] of Object.entries({ ko: "주차 안내", en: "Parking", zh: "停车指南", ru: "Парковка" })) {
+  if (lang !== "ko") {
+    const {default:Fail} = load("app/consult/checkout/fail/FailContent.tsx");
+    const page = renderToStaticMarkup(await Fail({lang,searchParams:Promise.resolve({code:"REJECT_CARD_COMPANY"})}));
+    assert.ok(page.includes("/" + lang + "/consult/schedule"));
+    assert.ok(page.includes("mailto:pspdm0308@naver.com") && page.includes("tel:+821056178888"));
+    assert.ok(page.includes(modules["@/lib/i18n/patient"].foreignText(lang).fail.release));
+  }
   const render = async (paymentKey) => renderToStaticMarkup(await SuccessContent({
     lang, searchParams: Promise.resolve({ paymentKey, orderId: "sample", amount: "50000" }),
   }));
@@ -72,6 +80,10 @@ for (const [lang, parking] of Object.entries({ ko: "주차 안내", en: "Parking
   for (const key of [undefined, "declined"]) {
     imageProps = undefined;
     const failure = await render(key);
+    if(lang !== "ko") {
+      assert.ok(failure.includes("tel:+821056178888") && !failure.includes("Declined"));
+      assert.ok(!failure.includes("/consult/schedule"),"Do not ask patients to pay again for an unverified approval");
+    }
     assert.equal(imageProps, undefined);
     assert.ok(!failure.includes(ahead) && !failure.includes(parking));
   }

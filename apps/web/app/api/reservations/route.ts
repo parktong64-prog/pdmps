@@ -7,7 +7,7 @@ const PHONE_RE = /^01[016789]-\d{3,4}-\d{4}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 // 해외 번호: 국가번호 포함 숫자 8~15자리 (+, 공백, 하이픈, 괄호 허용)
 const INTL_PHONE_RE = /^\+?[\d\s\-()]{7,20}$/;
 
@@ -19,6 +19,7 @@ type Body = {
   date?: string; // YYYY-MM-DD
   time?: string; // HH:mm
   noticeConfirmed?: boolean;
+  contactConsent?: boolean;
   bookingSource?: unknown;
   displayedAmount?: number;
   displayedCurrency?: string;
@@ -66,11 +67,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "전화번호 형식이 올바르지 않습니다." }, { status: 400 });
   }
   if (!DATE_RE.test(date) || !TIME_RE.test(time)) {
-    return NextResponse.json({ error: "예약 일시가 올바르지 않습니다." }, { status: 400 });
+    return NextResponse.json({ error: intl ? E.missingSchedule : "예약 일시가 올바르지 않습니다." }, { status: 400 });
   }
 
   const result = await createPendingReservation({
     name, phone, date, time, lang, email,
+    contactConsent: body.contactConsent === true,
     bookingSource: isBookingSource(body.bookingSource) ? body.bookingSource : "unknown",
     displayedAmount: body.displayedAmount, displayedCurrency: body.displayedCurrency,
   });

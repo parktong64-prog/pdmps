@@ -17,7 +17,7 @@ let reads = 0;
 let row;
 const query = {
   select(fields) {
-    assert.equal(fields, "state, failed_at, submitted_at, recipient_name_mask, recipient_last4");
+    assert.equal(fields, "state, failed_at, submitted_at, recipient_name_mask, recipient_last4, lang, recipient_email_label");
     return this;
   },
   not() { return this; }, order() { return this; },
@@ -42,7 +42,7 @@ for (user of [null, {is_anonymous:true}]) assert.match(await render(), /로그�
 assert.equal(reads, 0);
 user = {is_anonymous:false};
 assert.match(await render(), /발송 내역이 없습니다/);
-const accepted = {state:"delivered", failed_at:"2026-12-30", submitted_at:new Date(now-retention+1).toISOString(),
+const accepted = {lang:"ko",state:"delivered", failed_at:"2026-12-30", submitted_at:new Date(now-retention+1).toISOString(),
   recipient_name_mask:"김○영", recipient_last4:"1234"};
 row = accepted;
 assert.match(await render(),/김○영 · 010-\*\*\*\*-1234/);
@@ -57,3 +57,14 @@ for (const change of [{submitted_at:null}, {recipient_name_mask:null}, {recipien
   assert.doesNotMatch(await render(), /김○영|김모영|1234/);
 }
 console.log("Notice history authentication, masking and 30-day boundary passed.");
+
+for (const [lang, label] of Object.entries({en:"영어 이메일",zh:"중국어 이메일",ru:"러시아어 이메일"})) {
+  row = {...accepted,lang,recipient_email_label:"王○华 · a***@b***"};
+  const receipt = await render();
+  assert.ok(receipt.includes(label) && receipt.includes(row.recipient_email_label));
+  assert.doesNotMatch(receipt,/010-/);
+  row.submitted_at = new Date(now-retention).toISOString();
+  assert.doesNotMatch(await render(),/王○华/);
+  row = {...accepted,lang,recipient_email_label:"jane@clinic.invalid"};
+  assert.doesNotMatch(await render(),/jane@/);
+}

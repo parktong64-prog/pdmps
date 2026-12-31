@@ -19,6 +19,7 @@ export type PendingReservationInput = {
   /** 해외 예약이면 "en" "zh" "ru" — 상담비가 달러($)로 정해지고 이메일을 함께 저장한다. */
   lang?: Lang;
   email?: string;
+  contactConsent?: boolean;
   /** UI에 표시된 금액: 서버의 새로운 견적과 다르면 주문 생성 전 409. */
   displayedAmount?: number;
   displayedCurrency?: string;
@@ -200,8 +201,8 @@ export async function createPendingReservation(input: PendingReservationInput): 
     return { ok: false, error: "결제 정보 저장에 실패했습니다.", status: 500 };
   }
 
-  if (!intl) {
-    await registerPaymentCheck(supabase, reservation.id, patient.id, phone, name, amount)
+  if (!intl || input.contactConsent === true) {
+    await registerPaymentCheck(supabase, reservation.id, patient.id, intl ? email : phone, name, amount, lang)
       .catch(() => console.error("결제 안내 확인 등록 실패"));
   }
   return {
@@ -323,7 +324,7 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
       // 동일 주문의 승인 완료가 확인되는 경우에만 다시 확정 처리한다.
       let payment = await res.json().catch(() => null);
       if (!res.ok) {
-        if (!isIntl && quote && res.status === 403) {
+        if (quote && res.status === 403) {
           await recordDecline(supabase, reservation.id, payment?.code)
             .catch(() => console.error("결제 거절 기록 실패"));
         }
