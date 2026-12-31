@@ -320,7 +320,7 @@ function normalizeKoreanMobile(raw: string): string | null {
 
 /**
  * 관리자가 전화 등으로 받은 예약을 직접 등록한다. 결제 절차 없이 바로 '확정' 상태로 만든다
- * (예약금 결제 기록은 남기지 않는다). 이메일은 선택 입력이며 환자 정보에 저장만 한다.
+ * (상담비 결제 기록은 남기지 않는다). 이메일은 선택 입력이며 환자 정보에 저장만 한다.
  * notify가 true(기본)이면 환자에게 예약 확정 안내(알림톡, 실패 시 문자)를 보내고, 하루 전·일주일 전
  * 안내는 매일 도는 크론이 확정 예약 전체를 대상으로 알아서 보낸다.
  * 예약 자체는 성공했지만 안내 발송이 실패한 경우 ok: true와 함께 error에 경고 문구를 담아 돌려준다.
@@ -474,7 +474,7 @@ export async function createAdminReservation(input: {
 }
 
 /**
- * 예약자가 날짜 연기(변경)를 요청했을 때, 확정된 예약을 새 날짜·시간으로 옮긴다. 예약금을 다시 받지 않고
+ * 예약자가 날짜 연기(변경)를 요청했을 때, 확정된 예약을 새 날짜·시간으로 옮긴다. 상담비를 다시 받지 않고
  * 같은 예약 기록이 새 슬롯으로 이동하며, 기존 슬롯은 자동으로 다시 열린다. notify가 true(기본)이면
  * 새 일시로 일정 변경 안내 알림톡을 보낸다.
  * 서버 액션은 바깥에서도 호출될 수 있어 관리자 로그인을 한 번 더 확인한다.
@@ -856,7 +856,7 @@ export async function getPatientDetail(patientId: string): Promise<PatientDetail
       return { when: startAt ? formatDateTimeKST(startAt) : "-", status: meta.status, label: meta.label };
     }),
     paymentList: (payments ?? []).map((p) => ({
-      type: p.type === "deposit" ? "예약금" : "시술비",
+      type: p.type === "deposit" ? "상담비" : "시술비",
       amount: p.amount,
       currency: p.currency === "USD" ? ("USD" as const) : ("KRW" as const),
       status: PAY_STATUS_LABEL[p.status] ?? p.status,
@@ -871,7 +871,7 @@ export async function getPatientDetail(patientId: string): Promise<PatientDetail
 export type PaymentRow = {
   id: string;
   patient: string;
-  type: "예약금" | "시술비";
+  type: "상담비" | "시술비";
   amount: number;
   currency: "KRW" | "USD";
   method: string;
@@ -925,7 +925,7 @@ export async function getPayments(options?: {
 
   // 매출 추이는 보관 여부와 무관하게 전체 결제 기록 기준으로 계산한다 — 목록에서만 숨기고
   // 통계는 왜곡되지 않도록. 목록은 예약일이 7일 넘게 지난 결제를 숨긴다. (상담 관리의 보관 여부와는
-  // 따로 본다: 취소된 예약의 예약금처럼 상담 목록에서는 바로 사라져도 결제 내역은 정산을 위해 남아 있어야 한다.)
+  // 따로 본다: 취소된 예약의 상담비처럼 상담 목록에서는 바로 사라져도 결제 내역은 정산을 위해 남아 있어야 한다.)
   const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const rows: PaymentRow[] = data
     .filter((p) => {
@@ -951,7 +951,7 @@ export async function getPayments(options?: {
       return {
         id: p.id as string,
         patient: patientObj?.name ?? "-",
-        type: p.type === "deposit" ? "예약금" : "시술비",
+        type: p.type === "deposit" ? "상담비" : "시술비",
         amount: p.amount as number,
         currency: p.currency === "USD" ? ("USD" as const) : ("KRW" as const),
         method: p.pg_provider ?? "-",
@@ -978,7 +978,7 @@ export async function getPayments(options?: {
   // 상단 요약 지표(누적 매출 등)는 보관함 토글과 무관하게 항상 전체 결제 기록 기준으로 낸다 —
   // 목록에서 오래된 건을 숨긴다고 해서 누적 매출이 줄어든 것처럼 보이면 안 되기 때문.
   // (기간을 정했으면 data가 이미 그 기간으로 좁혀져 있어 기간 지표가 된다.)
-  // 매출 합계는 원화(KRW) 결제만 — 영어 예약금($)은 목록에만 표시한다.
+  // 매출 합계에는 원화(KRW) 결제만 포함하고 달러(USD) 상담비는 목록에만 표시한다.
   const paidAll = data.filter((p) => p.status === "paid" && p.currency !== "USD");
   const krwCount = data.filter((p) => p.currency !== "USD").length;
   const stats = {
@@ -1053,7 +1053,7 @@ const FUNNEL_STAGE_META: { key: string; label: string }[] = [
   { key: "simulation", label: "AI 시뮬레이션" },
   { key: "schedule", label: "예약 일정 선택" },
   { key: "reservation_created", label: "예약 신청(결제 화면 진입)" },
-  { key: "payment_confirmed", label: "예약금 결제 완료" },
+  { key: "payment_confirmed", label: "상담비 결제 완료" },
 ];
 
 export type FunnelStage = { key: string; label: string; count: number; pct: number };

@@ -59,7 +59,9 @@ for (const [lang, parking] of Object.entries({ ko: "주차 안내", en: "Parking
   assert.equal(imageProps.guide.parking, parking);
   assert.ok(html.includes(imageProps.guide.save));
   assert.doesNotMatch(JSON.stringify(imageProps), /테스트|010-0000-0000|1월 5일|test@example|paymentKey|orderId/);
-  assert.ok(html.includes(parking) && html.includes("pspdm"));
+  const { ahead } = imageProps.guide;
+  assert.ok(html.includes(parking) && ahead && html.includes(ahead));
+  assert.ok(html.includes(`href="tel:${imageProps.phone}"`));
   assert.equal(html.match(/<ol\b.*?<\/ol>/s)?.[0].match(/<li\b/g)?.length, 3);
   assert.equal(html.match(/<ul\b.*?<\/ul>/s)?.[0].match(/<li\b/g)?.length, 3);
   if (lang === "ko") {
@@ -71,7 +73,7 @@ for (const [lang, parking] of Object.entries({ ko: "주차 안내", en: "Parking
     imageProps = undefined;
     const failure = await render(key);
     assert.equal(imageProps, undefined);
-    assert.ok(!failure.includes("pspdm") && !failure.includes(parking));
+    assert.ok(!failure.includes(ahead) && !failure.includes(parking));
   }
 }
 console.log("Confirmed, declined and incomplete checkouts passed in all four languages.");

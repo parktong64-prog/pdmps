@@ -14,7 +14,7 @@ export type PendingReservationInput = {
   phone: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
-  /** 해외 예약이면 "en" "zh" "ru" — 예약금이 달러($)로 정해지고 이메일을 함께 저장한다. */
+  /** 해외 예약이면 "en" "zh" "ru" — 상담비가 달러($)로 정해지고 이메일을 함께 저장한다. */
   lang?: Lang;
   email?: string;
   /** UI에 표시된 금액: 서버의 새로운 견적과 다르면 주문 생성 전 409. */

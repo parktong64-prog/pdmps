@@ -325,10 +325,10 @@ export default function PaymentsPage() {
                   <td className="border-b border-[var(--line)] px-2.5 py-3">{p.method}</td>
                   <td className="border-b border-[var(--line)] px-2.5 py-3">{p.date}</td>
                   <td className="border-b border-[var(--line)] px-2.5 py-3">
-                    <StatusPill status={STATUS_META[p.status]} label={p.statusLabel + (p.type === "예약금" && p.status === "paid" ? " (환불불가)" : "")} />
+                    <StatusPill status={STATUS_META[p.status]} label={p.statusLabel + (p.type === "상담비" && p.status === "paid" ? " (환불불가)" : "")} />
                   </td>
                   <td className="border-b border-[var(--line)] px-2.5 py-3">
-                    {p.type === "예약금" ? (
+                    {p.type === "상담비" ? (
                       <span className="text-[0.7rem] text-[var(--ink-faint)]">환불 불가</span>
                     ) : p.status === "paid" && p.refundable ? (
                       <button

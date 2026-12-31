@@ -103,6 +103,8 @@ try{
    }
    const result=await createPendingReservation(input(lang,amount,currency));
    check(result.ok&&result.amount===amount&&result.currency===currency,'request amount');
+   check(result.orderName===(lang==='ko'?'안면거상술 방문 상담비':'Facelift In-Person Consultation Fee'),'consultation fee order name');
+   check(tables.payments[0].type==='deposit','preserve payment type for existing records');
    check(tables.payments.length===1&&tables.payments[0].status==='pending'&&tables.payments[0].amount===amount,'saved quote');
    let wrong=await confirmTossPayment({paymentKey:'fake-pg',orderId:result.orderId,amount:amount+1});
    check(!wrong.ok&&pgCalls===0,'reject amount before PG');
