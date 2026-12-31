@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import ForeignPaymentHelp from "./ForeignPaymentHelp";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { loadTossPayments } from "@tosspayments/payment-sdk";
@@ -9,6 +10,8 @@ import { readBookingSource } from "@/lib/funnel/booking-source";
 import { foreignText, isForeign, localePath, foreignDepositLabel, foreignDepositUsd, FOREIGN_HELP_EMAIL, type Lang } from "@/lib/i18n/patient";
 
 type FieldErrors = { name?: string; email?: string; phone?: string; consent?: string };
+class CheckoutError extends Error {}
+
 type Step = "form" | "payment";
 
 function formatPhone(value: string) {
@@ -36,7 +39,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
   const T = foreignText(lang);
   const E = T.checkout;
   const searchParams = useSearchParams();
-  const scheduleLabel = searchParams.get("when") || "9월 18일(금) 14:30";
+  const scheduleLabel = searchParams.get("when") || [searchParams.get("date"),searchParams.get("time")].filter(Boolean).join(" ");
   const date = searchParams.get("date");
   const time = searchParams.get("time");
 
@@ -75,7 +78,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
     const next: FieldErrors = {};
     if (!name.trim()) next.name = intl ? E.errName : "이름을 입력해주세요.";
     if (intl) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = E.errEmail;
+      if (email.trim().length > 100 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email.trim())) next.email = E.errEmail;
       // 해외 번호: 국가번호 포함 숫자 8~15자리 (+, 공백, 하이픈, 괄호 허용)
       const digits = phone.replace(/\D/g, "");
       if (!/^\+?[\d\s\-()]{7,20}$/.test(phone.trim()) || digits.length < 8 || digits.length > 15) {
@@ -104,7 +107,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
     try {
       // Validate/load the payment client before creating a hold.
       const clientKey = process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY?.trim();
-      if (!clientKey) throw new Error(intl ? E.errPayConfig : "결제 설정이 올바르지 않습니다.");
+      if (!clientKey) throw new CheckoutError(intl ? E.errPayConfig : "결제 설정이 올바르지 않습니다.");
       const tossPayments = await loadTossPayments(clientKey);
       // 1) 슬롯을 잠깐 선점(pending_payment)하고 주문 정보를 받는다
       const res = await fetch("/api/reservations", {
@@ -113,16 +116,17 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
         body: JSON.stringify({
           name: name.trim(), phone: phone.trim(), email: email.trim(), date, time, lang,
           noticeConfirmed,
+          ...(intl ? { contactConsent: consent } : {}),
           bookingSource: readBookingSource(),
           displayedAmount: intl ? foreignDepositUsd(lang) : fee,
           displayedCurrency: intl ? "USD" : "KRW",
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || (intl ? E.errBooking : "예약 처리 중 문제가 발생했습니다."));
+      if (!res.ok) throw new CheckoutError(data?.error || (intl ? E.errBooking : "예약 처리 중 문제가 발생했습니다."));
 
       if (data.amount !== (intl ? foreignDepositUsd(lang) : fee) || data.currency !== (intl ? "USD" : "KRW")) {
-        throw new Error(intl ? E.priceChanged : "상담비가 변경되었습니다. 새로고침한 뒤 다시 확인해주세요.");
+        throw new CheckoutError(intl ? E.priceChanged : "상담비가 변경되었습니다. 새로고침한 뒤 다시 확인해주세요.");
       }
 
       // 2) 토스페이먼츠 결제창으로 이동 (성공/실패 후 콜백 URL로 자동 리다이렉트됨)
@@ -153,7 +157,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
       // requestPayment는 성공 시 브라우저를 successUrl로 이동시키므로 이 아래는 보통 실행되지 않음
     } catch (err) {
       setSubmitError(
-        err instanceof Error
+        err instanceof CheckoutError || (!intl && err instanceof Error)
           ? err.message
           : intl
             ? E.errPayGeneric
@@ -161,6 +165,13 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
       );
       setPaying(false);
     }
+  }
+
+  if (intl && (!date || !time)) {
+    return <div className="mx-auto max-w-[440px] px-5 py-12 text-center">
+      <p className="mb-4">{E.missingSchedule}</p>
+      <Link href={localePath(lang, "/consult/schedule")} className="font-bold text-[var(--accent-ink)] underline">{T.schedule.title}</Link>
+    </div>;
   }
 
   return (
@@ -282,7 +293,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
                 {submitError && (
                   <div className="rounded-[10px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.78rem] leading-[1.55] text-[var(--danger)]">
                     {submitError}
-                    <PayHelp text={intl ? E.payHelp : "결제가 계속 되지 않으면 성함, 연락처, 희망 일시를 이메일로 보내주세요. 예약을 도와드릴게요."} />
+                    {intl ? <ForeignPaymentHelp lang={lang} retry /> : <PayHelp text="결제가 계속 되지 않으면 성함, 연락처, 희망 일시를 이메일로 보내주세요. 예약을 도와드릴게요." />}
                   </div>
                 )}
 
@@ -364,7 +375,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
               {submitError && (
                 <div className="mt-3.5 rounded-[10px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.78rem] leading-[1.55] text-[var(--danger)]">
                   {submitError}
-                  <PayHelp text={intl ? E.payHelp : "결제가 계속 되지 않으면 성함, 연락처, 희망 일시를 이메일로 보내주세요. 예약을 도와드릴게요."} />
+                  {intl ? <ForeignPaymentHelp lang={lang} retry /> : <PayHelp text="결제가 계속 되지 않으면 성함, 연락처, 희망 일시를 이메일로 보내주세요. 예약을 도와드릴게요." />}
                 </div>
               )}
 

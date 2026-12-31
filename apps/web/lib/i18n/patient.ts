@@ -40,7 +40,8 @@ export function foreignDepositLabel(lang: Lang, opts?: { usdSuffix?: boolean }):
   const usd = foreignDepositUsd(lang);
   return opts?.usdSuffix ? `$${usd} USD` : `$${usd}`;
 }
-/** 해외 예약에서 결제가 안 될 때 안내하는 문의 이메일 */
+/** 해외 결제 문의 전용 연락처 */
+export const PAYMENT_HELP_PHONE = "+82-10-5617-8888";
 export const FOREIGN_HELP_EMAIL = "pspdm0308@naver.com";
 
 /** 관리자 알림 등 한국어 메시지에서 해외 예약의 언어를 부르는 이름 */
@@ -215,8 +216,7 @@ export const ENG = {
     phone: "Phone (with country code)",
     phonePh: "+1 555 123 4567",
     consentLead: "I agree to the collection and use of my personal information.",
-    consentRest:
-      "Your details are used only to confirm your booking and contact you, and are kept for the period required by law.",
+    consentRest: "We use your details to manage your booking and payment. If payment fails and your appointment remains unconfirmed, we may send one email with payment instructions after 48 hours.",
     privacy: "Privacy Policy",
     terms: "Terms",
     errName: "Please enter your name.",
@@ -242,6 +242,7 @@ export const ENG = {
     refundLink: "Refund policy",
     payButton: (usd: number) => `Pay USD ${usd}`,
     paying: "Opening payment…",
+    missingSchedule: "Please choose an appointment date and time first.",
     errBooking: "Something went wrong while booking. Please try again.",
     errPayConfig: "Payment is not set up correctly.",
     errPayGeneric: "Something went wrong with the payment. Please try again later.",
@@ -254,18 +255,24 @@ export const ENG = {
     name: "Name",
     phone: "Phone",
     when: "Date & time",
-    emailNote: "A confirmation will be sent to your email.",
+    emailNote: "Contact email",
     changeNote: "Schedules may change due to clinic circumstances. If so, we will contact you separately.",
     another: "Make another booking",
     errTitle: "We couldn't confirm your payment",
+    errPending: "We could not verify your payment. Please check your card or PayPal activity.",
     errRetry: "Book again",
     errInvalid: "The payment information is not valid.",
   },
   fail: {
+    subject: "Your consultation payment was not completed",
+    apology: "We’re sorry for the inconvenience. Your consultation fee payment was not completed, so your appointment was not confirmed.",
+    retryHelp: "We’ve improved our online payment system. If you have no approval or charge and still wish to book, please choose an available date and time and pay the consultation fee.",
+    contact: "Payment inquiries",
+
     title: "Your booking was not completed",
     lead: "The payment did not go through.",
-    release: "This page does not confirm that payment or reservation was cancelled. If you see a charge or approval, contact the clinic before paying again.",
-    retry: "Book again",
+    release: "If you see an approval or charge, or are unsure, please do not pay again. Contact the clinic first.",
+    retry: "Choose a time and pay the consultation fee",
     cancelled: "You cancelled the payment.",
     aborted: "A problem occurred during payment.",
     rejected: "The card issuer declined the payment.",

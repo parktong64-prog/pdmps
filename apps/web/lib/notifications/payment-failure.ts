@@ -2,6 +2,8 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { SITE_URL } from "@/lib/business";
 import type { createAdminClient } from "@/lib/supabase/admin";
+import { isForeign, type Lang } from "@/lib/i18n/patient";
+import { emailDelivery, sendPaymentEmail, validNoticeAddress, patientSender } from "./payment-email";
 import { sendSms, smsDelivery } from "./sms";
 
 type DB = ReturnType<typeof createAdminClient>;
@@ -25,15 +27,18 @@ function liveKey() {
   return process.env.VERCEL_ENV === "production" && key?.startsWith("live_") ? key : null;
 }
 
-function recipientTag(phone: string, key: string) {
-  return createHmac("sha256", key).update("payment-notice:" + phone).digest("hex");
+function recipientTag(recipient: string, key: string, lang: Lang) {
+  // 기존 국내 대기 건의 검증값은 유지한다. 이메일은 예약 언어까지 묶어 확인한다.
+  const target = isForeign(lang) ? lang + ":" + recipient.toLowerCase() : recipient;
+  return createHmac("sha256", key).update("payment-notice:" + target).digest("hex");
 }
 
-export async function registerPaymentCheck(db: DB, order: string, patient: string, phone: string, name: string, amount: number) {
+export async function registerPaymentCheck(db: DB, order: string, patient: string, recipient: string, name: string, amount: number, lang: Lang = "ko") {
   const key = liveKey();
-  if (!key || !/^010-[2-9]\d{3}-\d{4}$/.test(phone) || /테스트|시험용|test|dummy|가상환자/i.test(name)) return;
+  if (!key || /테스트|시험용|test|dummy|가상환자|测试|тест/i.test(name)) return;
+  if (isForeign(lang) ? !validNoticeAddress(recipient) : !/^010-[2-9]\d{3}-\d{4}$/.test(recipient)) return;
   const { error } = await db.from(table).insert({
-    order_id: order, patient_id: patient, recipient_tag: recipientTag(phone, key), amount,
+    order_id: order, patient_id: patient, recipient_tag: recipientTag(recipient, key, lang), amount, lang,
   });
   if (error) throw new Error("registration failed");
 }
@@ -47,7 +52,7 @@ export async function recordDecline(db: DB, order: string, code: string) {
 }
 
 type Job = {
-  order_id: string; created_at: string; amount: number; recipient_tag: string; declined: boolean;
+  lang: Lang; order_id: string; created_at: string; amount: number; recipient_tag: string; declined: boolean;
   state: "checking" | "waiting" | "accepted"; failed_at: string | null; submitted_at: string | null; message_id: string | null;
 };
 
@@ -59,7 +64,7 @@ async function lookup(job: Job, key: string) {
   const payment = await res.json();
   // 미승인 주문은 조회되지 않을 수 있다. 404만으로는 실패로 판정하지 않는다.
   if (!res.ok) return res.status === 404 && payment?.code === "NOT_FOUND_PAYMENT" && job.declined ? "failed" : "unknown";
-  if (payment?.orderId !== job.order_id || payment.currency !== "KRW" || payment.totalAmount !== job.amount) return "stop";
+  if (payment?.orderId !== job.order_id || payment.currency !== (isForeign(job.lang) ? "USD" : "KRW") || payment.totalAmount !== job.amount) return "stop";
   if (payment.status === "ABORTED") return "failed";
   return ["READY", "IN_PROGRESS"].includes(payment.status) ? "unknown" : "stop";
 }
@@ -74,8 +79,10 @@ async function processNotice(db: DB, job: Job, key: string) {
     const { error } = await db.from(table).update({ state, next_at, ...fields }).eq("order_id", job.order_id).eq("state", from);
     if (error) throw new Error("notice update failed");
   }
+  if (job.lang !== "ko" && !isForeign(job.lang)) return;
   if (job.state === "accepted") {
-    const result = job.message_id && await smsDelivery(job.message_id).catch(() => null);
+    const delivery = isForeign(job.lang) ? emailDelivery : smsDelivery;
+    const result = job.message_id && await delivery(job.message_id).catch(() => null);
     if (result) return save(result);
     const age = (Date.now() - Date.parse(job.submitted_at!)) / minute;
     return save("accepted", age < 1440 ? after(age < 10 ? 2 : 60) : null);
@@ -97,17 +104,26 @@ async function processNotice(db: DB, job: Job, key: string) {
   }
   if (status !== "failed") return save("skipped");
   if (!dayTime()) return;
-  const { data: phone, error } = await db.rpc("claim_payment_notice", { target: job.order_id });
+  if (isForeign(job.lang)) {
+    // 발신 도메인 인증이 완료되기 전에는 환자 정보를 외부로 전송하지 않는다.
+    const { data, error } = await db.from("payment_notice_email_sender").select("sender").maybeSingle();
+    if (error || data?.sender !== patientSender || !process.env.RESEND_API_KEY) return save("waiting", after(15));
+  } else if (!process.env.SOLAPI_API_KEY || !process.env.SOLAPI_API_SECRET || !process.env.SOLAPI_SENDER_PHONE) {
+    return save("waiting", after(15));
+  }
+  const { data: recipient, error } = await db.rpc("claim_payment_notice", { target: job.order_id });
   if (error) throw new Error("claim failed");
-  if (!phone) {
+  if (!recipient) {
     if (dayTime()) await save("skipped");
     return;
   }
-  if (!dayTime() || recipientTag(phone, key) !== job.recipient_tag) return save("skipped", null, {}, "sending");
-  const result = await sendSms({ to: phone, text });
+  if (!dayTime() || recipientTag(recipient, key, job.lang) !== job.recipient_tag) return save("skipped", null, {}, "sending");
+  const result = isForeign(job.lang)
+    ? await sendPaymentEmail(recipient, job.lang, job.order_id)
+    : await sendSms({ to: recipient, text });
   if (!result.ok) return save(result.uncertain ? "unknown" : "failed", null, {}, "sending");
   if (!result.messageId) return save("unknown", null, {}, "sending");
-  const delivered = result.statusCode === "4000";
+  const delivered = "statusCode" in result && result.statusCode === "4000";
   return save(delivered ? "delivered" : "accepted", delivered ? null : after(1), {
     submitted_at: after(0), message_id: result.messageId,
   }, "sending");
@@ -115,7 +131,7 @@ async function processNotice(db: DB, job: Job, key: string) {
 
 export async function runPaymentNotices(db: DB) {
   const key = liveKey();
-  if (!key || !process.env.SOLAPI_API_KEY || !process.env.SOLAPI_API_SECRET || !process.env.SOLAPI_SENDER_PHONE) {
+  if (!key) {
     throw new Error("missing production configuration");
   }
   const { data, error } = await db.from(table).select("*")

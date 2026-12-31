@@ -1,3 +1,4 @@
+import ForeignPaymentHelp from "../ForeignPaymentHelp";
 import Link from "next/link";
 import { confirmTossPayment } from "@/lib/payments/toss";
 import ClearCheckoutDraft from "../ClearCheckoutDraft";
@@ -22,7 +23,7 @@ export default async function SuccessContent({
   const result = await confirmTossPayment({ paymentKey, orderId, amount: Number(amount) });
 
   if (!result.ok) {
-    return <ErrorCard message={result.error} lang={lang} />;
+    return <ErrorCard message={intl ? E.errPending : result.error} lang={lang} />;
   }
 
   const { reservation } = result;
@@ -61,7 +62,7 @@ export default async function SuccessContent({
               <>
                 {reservation.email && (
                   <div className="mb-2 text-left text-[0.9rem] text-[var(--ink-soft)]">
-                    {E.emailNote} ({reservation.email})
+                    {E.emailNote} · {reservation.email}
                   </div>
                 )}
                 <div className="mb-[18px] text-left text-[0.84rem] text-[var(--ink-soft)]">{E.changeNote}</div>
@@ -104,12 +105,12 @@ function ErrorCard({ message, lang }: { message: string; lang: Lang }) {
         <div className="w-full max-w-[440px] rounded-[18px] border border-[var(--line)] bg-[var(--card-bg)] p-8 text-center shadow-[0_24px_60px_-32px_rgba(42,31,34,0.35)]">
           <h1 className="mb-2 font-[family-name:var(--font-display)] text-[1.3rem] font-bold">{intl ? E.errTitle : "결제 확인에 실패했습니다"}</h1>
           <p className="mb-6 text-[1rem] leading-[1.6] text-[var(--ink-soft)]">{message}</p>
-          <Link
+          {intl ? <ForeignPaymentHelp lang={lang} /> : <Link
             href={localePath(lang, "/consult/schedule")}
             className="inline-block rounded-[10px] bg-[var(--accent)] px-6 py-3 text-[1rem] font-bold text-white"
           >
-            {intl ? E.errRetry : "다시 예약하기"}
-          </Link>
+            다시 예약하기
+          </Link>}
         </div>
       </div>
     </div>
