@@ -27,6 +27,7 @@ const TABS: { key: Tab; label: string }[] = [
 
 export default function PatientsPage() {
   const [showArchived, setShowArchived] = useState(false);
+  const [group, setGroup] = useState<"active" | "incomplete">("active");
   const [list, setList] = useState<Awaited<ReturnType<typeof getPatientsList>>>();
   const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export default function PatientsPage() {
     const request = ++phoneRequest.current;
     setRevealing(true);
     setPhoneError(false);
-    const scope = selectedId ? { patientId: selectedId } : showArchived ? "archived" : "active";
+    const scope = selectedId ? { patientId: selectedId } : showArchived ? "archived" : group;
     const result = await revealPatientPhones(scope).catch(() => null);
     if (phoneRequest.current !== request) return;
     setRevealing(false);
@@ -97,7 +98,7 @@ export default function PatientsPage() {
   function openPatient(id: string) {
     hidePhones();
     setSelectedId(id);
-    setTab("intake");
+    setTab(!showArchived && group === "incomplete" ? "payments" : "intake");
     setConfirmingDelete(false);
   }
 
@@ -144,7 +145,9 @@ export default function PatientsPage() {
     return <div className="py-10 text-center text-[0.84rem] text-[var(--ink-soft)]">불러오는 중…</div>;
   }
 
-  const patients = list.rows;
+  const incomplete = !showArchived && group === "incomplete";
+  const incompleteCount = list.rows.filter(p => p.incompleteReason).length;
+  const patients = showArchived ? list.rows : list.rows.filter(p => Boolean(p.incompleteReason) === incomplete);
   const canReveal = selectedId ? detail?.canRevealPhones : list.canRevealPhones && patients.length > 0;
   const phoneToggle = canReveal && (
     <div className="flex flex-wrap items-center gap-2">
@@ -186,20 +189,47 @@ export default function PatientsPage() {
             >
               {showArchived ? "삭제한 환자 보는 중" : "삭제한 환자 보기"}
             </button>
-            <div className="text-[0.8rem] text-[var(--ink-soft)]">전체 {patients.length}명</div>
+            <div className="text-[0.8rem] text-[var(--ink-soft)]">전체 {list.rows.length}명</div>
           </div>
         </div>
 
+        {!showArchived && (
+          <div className="mb-4">
+            <div role="group" aria-label="환자 분류" className="flex flex-wrap gap-2">
+              {(["active", "incomplete"] as const).map(key => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={group === key}
+                  onClick={() => {
+                    hidePhones();
+                    setGroup(key);
+                    setRevision(v => v + 1);
+                  }}
+                  className="rounded-lg border border-[var(--line)] bg-[var(--card-bg)] px-4 py-2 text-[0.85rem] font-semibold text-[var(--ink-soft)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-ink)]"
+                >
+                  {key === "active" ? "일반 환자" : "결제 미완료"}
+                  <span className="ml-2 tabular-nums">{key === "active" ? list.rows.length - incompleteCount : incompleteCount}명</span>
+                </button>
+              ))}
+            </div>
+            {incomplete && (
+              <p className="mt-3 text-[0.78rem] leading-relaxed text-[var(--ink-soft)]">
+                결제 대기 중이거나 상담·예약 이력이 없는 분입니다. 이력이 없는 경우 결제 시도 여부는 확인할 수 없습니다.
+              </p>
+            )}
+          </div>
+        )}
         <div className="overflow-x-auto rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-[18px]">
           {patients.length === 0 ? (
             <div className="py-7 text-center text-[0.82rem] text-[var(--ink-soft)]">
-              {showArchived ? "삭제된 환자가 없습니다." : "등록된 환자가 없습니다."}
+              {showArchived ? "삭제된 환자가 없습니다." : incomplete ? "결제 미완료 환자가 없습니다." : "일반 환자가 없습니다."}
             </div>
           ) : (
             <table className="w-full min-w-[620px] border-collapse text-[0.82rem]">
               <thead>
                 <tr>
-                  {["환자", "전화번호", "상담", "예약", "예약일", "최근 활동"].map((h) => (
+                  {(incomplete ? ["환자", "전화번호", "분류 사유", "최근 활동"] : ["환자", "전화번호", "상담", "예약", "예약일", "최근 활동"]).map((h) => (
                     <th
                       key={h}
                       className="border-b border-[var(--line)] px-2.5 pb-2.5 text-left text-[0.7rem] font-semibold tracking-[0.03em] text-[var(--ink-soft)] uppercase"
@@ -223,11 +253,19 @@ export default function PatientsPage() {
                     <td className="border-b border-[var(--line)] px-2.5 py-3 whitespace-nowrap tabular-nums">
                       {phones?.[p.id] ?? p.phone}
                     </td>
-                    <td className="border-b border-[var(--line)] px-2.5 py-3">{p.visits}회</td>
-                    <td className="border-b border-[var(--line)] px-2.5 py-3">{p.reservations}회</td>
-                    <td className="border-b border-[var(--line)] px-2.5 py-3 font-[family-name:var(--font-mono-kr)] text-[0.78rem]">
-                      {p.reservationDate}
-                    </td>
+                    {incomplete ? (
+                      <td className="border-b border-[var(--line)] px-2.5 py-3 text-[0.78rem]">
+                        <span className="rounded-md bg-[var(--page-bg)] px-2 py-1">{p.incompleteReason}</span>
+                      </td>
+                    ) : (
+                      <>
+                        <td className="border-b border-[var(--line)] px-2.5 py-3">{p.visits}회</td>
+                        <td className="border-b border-[var(--line)] px-2.5 py-3">{p.reservations}회</td>
+                        <td className="border-b border-[var(--line)] px-2.5 py-3 font-[family-name:var(--font-mono-kr)] text-[0.78rem]">
+                          {p.reservationDate}
+                        </td>
+                      </>
+                    )}
                     <td className="border-b border-[var(--line)] px-2.5 py-3">{p.last}</td>
                   </tr>
                 ))}

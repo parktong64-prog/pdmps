@@ -635,14 +635,64 @@ function maskPatientPhone(phone: string) {
   return digits.length > 4 ? `****-${digits.slice(-4)}` : "****";
 }
 
+type PatientRecord = {
+  id: string;
+  name: string;
+  phone: string;
+  created_at: string;
+  consultations: { id: string; status: string; created_at: string }[];
+  reservations: {
+    consultation_id: string;
+    created_at: string;
+    status: string;
+    reservation_slots: unknown;
+    payments: { status: string }[];
+  }[];
+};
+
+// 환자와 연결된 이력을 한 번에 읽는다. 조회 실패를 이력 없음으로 처리하지 않는다.
+async function loadPatientRecords(archived: boolean) {
+  const db = createAdminClient();
+  const patients: PatientRecord[] = [];
+  const size = 500;
+  for (;;) {
+    let query = db.from("patients").select(`
+      id, name, phone, created_at,
+      consultations(id, status, created_at),
+      reservations(consultation_id, created_at, status, reservation_slots(start_at), payments(status))
+    `);
+    query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
+    const { data, error } = await query.order("id").range(patients.length, patients.length + size - 1);
+    if (error || !data) return null;
+    patients.push(...data);
+    if (data.length < size) return patients;
+  }
+}
+
+function incompleteReason({ consultations, reservations }: PatientRecord) {
+  if (!reservations.length) return consultations.length ? null : "상담·예약 이력 없음";
+  // 기존 환자가 재예약을 시도해도 기존 상담, 취소, 확정, 수기 예약 이력을 우선한다.
+  if (reservations.some(r => r.status !== "pending_payment" ||
+      r.payments.some(p => p.status === "paid" || p.status === "refunded"))) return null;
+  const pending = new Set(reservations.map(r => r.consultation_id));
+  if (consultations.some(c => !pending.has(c.id) || c.status !== "reserved")) return null;
+  return "결제 대기";
+}
+
 // 현재 목록 또는 상세에서 요청한 번호만 반환한다. 매 요청마다 서버에서 권한을 재확인한다.
 export async function revealPatientPhones(
-  scope: "active" | "archived" | { patientId: string },
+  scope: "active" | "incomplete" | "archived" | { patientId: string },
 ): Promise<Record<string, string> | null> {
   if (!(await patientAccess())?.canRevealPhones) return null;
+  if (scope === "active" || scope === "incomplete") {
+    const patients = await loadPatientRecords(false);
+    if (!patients) return null;
+    return Object.fromEntries(patients
+      .filter(p => Boolean(incompleteReason(p)) === (scope === "incomplete"))
+      .map(p => [p.id, p.phone]));
+  }
   let query = createAdminClient().from("patients").select("id, phone");
-  if (scope === "active") query = query.is("archived_at", null);
-  else if (scope === "archived") query = query.not("archived_at", "is", null);
+  if (scope === "archived") query = query.not("archived_at", "is", null);
   else if (typeof scope?.patientId === "string" && scope.patientId) query = query.eq("id", scope.patientId);
   else return null;
 
@@ -653,6 +703,7 @@ export async function revealPatientPhones(
 
 export type PatientListRow = {
   id: string;
+  incompleteReason: string | null;
   name: string;
   phone: string;
   visits: number;
@@ -685,17 +736,7 @@ function pickReservationDate<T extends { status: string; reservation_slots: unkn
 export async function getPatientsList(options?: { includeArchived?: boolean }) {
   const access = await patientAccess();
   if (!access) return null;
-  const supabase = createAdminClient();
-  let patientsQuery = supabase.from("patients").select("id, name, phone, created_at, archived_at");
-  patientsQuery = options?.includeArchived
-    ? patientsQuery.not("archived_at", "is", null)
-    : patientsQuery.is("archived_at", null);
-
-  const [{ data: patients }, { data: consultations }, { data: reservations }] = await Promise.all([
-    patientsQuery,
-    supabase.from("consultations").select("id, patient_id, status, created_at"),
-    supabase.from("reservations").select("id, patient_id, created_at, status, reservation_slots(start_at)"),
-  ]);
+  const patients = await loadPatientRecords(Boolean(options?.includeArchived));
   if (!patients) return null;
 
   const nowMs = Date.now();
@@ -706,13 +747,14 @@ export async function getPatientsList(options?: { includeArchived?: boolean }) {
 
   const rows: PatientListRow[] = patients
     .map((p) => {
-      const myConsultations = (consultations ?? []).filter((c) => c.patient_id === p.id);
-      const myReservations = (reservations ?? []).filter((r) => r.patient_id === p.id);
+      const myConsultations = p.consultations;
+      const myReservations = p.reservations;
       // "최근 활동"은 실제 상담/예약 활동 기준. 둘 다 없으면 환자 등록일로 대체.
       const activityDates = [...myConsultations.map((c) => c.created_at as string), ...myReservations.map((r) => r.created_at as string)];
       const lastActivity = activityDates.length > 0 ? activityDates.sort().at(-1)! : (p.created_at as string);
       return {
         id: p.id as string,
+        incompleteReason: options?.includeArchived ? null : incompleteReason(p),
         name: p.name as string,
         phone: maskPatientPhone(p.phone),
         visits: myConsultations.length,
