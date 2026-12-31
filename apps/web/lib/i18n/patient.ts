@@ -223,7 +223,7 @@ export const ENG = {
     errEmail: "Please enter a valid email address.",
     errPhone: "Please enter a valid phone number with country code.",
     errConsent: "Please agree to continue.",
-    consultationNotice: "We cannot provide a consultation if you have had surgery or a procedure within the last 3 months. If this applies to you or you are unsure, do not pay. Please contact the clinic first at +82-2-512-9300.",
+    consultationNotice: "If you have had surgery or a procedure within the last 3 months, you may not be eligible for a consultation. If this applies to you or you are unsure, do not pay. Please contact the clinic first at +82-2-512-9300.",
     confirmNotice: "I have read and understood this notice. (Required)",
     errNotice: "Please read and acknowledge the notice about recent surgery or procedures before paying.",
     nextPay: "Next · Review consultation fee",
