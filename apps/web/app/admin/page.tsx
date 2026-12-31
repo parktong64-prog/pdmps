@@ -29,7 +29,7 @@ export default async function AdminDashboardPage() {
       flag: data.needsReviewCount > 0,
     },
     { lbl: "이번주 노쇼율", val: `${data.noShowRate}%`, delta: "이번 주 확정 예약 기준", tone: "flat" as const },
-    { lbl: "이번달 매출", val: data.monthRevenueLabel, delta: "예약금 결제 합계", tone: "flat" as const },
+    { lbl: "이번달 매출", val: data.monthRevenueLabel, delta: "상담비 결제 합계", tone: "flat" as const },
   ];
 
   return (

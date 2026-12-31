@@ -1,6 +1,6 @@
 // 환자용 화면(홈·상담 안내·진행 과정·예약 캘린더·결제)의 문구.
 // 한국어(ko)는 기존 화면 그대로이고, 영어(en)·중국어(zh)·러시아어(ru)는 /en /zh /ru 주소로 들어오는 해외 환자용이다.
-// 해외 화면은 모두 같은 흐름(달러 예약금 · 이메일 수집 · 토스 해외간편결제)을 쓰고 문구만 다르다.
+// 해외 화면은 모두 같은 흐름(달러 상담비 · 이메일 수집 · 토스 해외간편결제)을 쓰고 문구만 다르다.
 
 import { BUSINESS } from "@/lib/business";
 import { ZH } from "./patient.zh";
@@ -27,10 +27,10 @@ export function localePath(lang: Lang, path: string) {
   return path === "/" ? `/${lang}` : `/${lang}${path}`;
 }
 
-/** 해외 예약금 (달러, 언어별). 원화 예약금은 DB(procedures.deposit_amount)에서 읽는다. */
+/** 해외 상담비 (달러, 언어별). 원화 상담비는 DB(procedures.deposit_amount)에서 읽는다. */
 const FOREIGN_DEPOSIT_USD_BY_LANG: Record<ForeignLang, number> = { en: 50, zh: 50, ru: 50 };
 
-/** 해외 예약금(달러). 실제 결제 금액과 결제 승인 검증에 쓴다. 해외가 아닌 값은 영어 기준. */
+/** 해외 상담비(달러). 실제 결제 금액과 결제 승인 검증에 쓴다. 해외가 아닌 값은 영어 기준. */
 export function foreignDepositUsd(lang: Lang): number {
   return FOREIGN_DEPOSIT_USD_BY_LANG[isForeign(lang) ? lang : "en"];
 }

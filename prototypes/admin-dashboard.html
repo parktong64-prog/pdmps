@@ -1025,7 +1025,7 @@
           { when: '2026.09.18 14:30', status: 'pending', label: '결제대기' },
         ],
         paymentList: [
-          { type: '예약금', amount: 50000, status: '대기', date: '-' },
+          { type: '상담비', amount: 50000, status: '대기', date: '-' },
         ],
         photos: 3,
       },
@@ -1037,7 +1037,7 @@
           { when: '2026.09.18 11:00', status: 'confirmed', label: '확정' },
         ],
         paymentList: [
-          { type: '예약금', amount: 50000, status: '결제완료', date: '09.04' },
+          { type: '상담비', amount: 50000, status: '결제완료', date: '09.04' },
         ],
         photos: 3,
       },
@@ -1066,7 +1066,7 @@
         concern: '턱선 처짐', hope: '작은 얼굴형', history: '없음',
         ai: { severity: 60, label: '중등도', areas: ['턱선 처짐'], needsReview: false },
         reservationList: [{ when: '2026.09.22 11:00', status: 'pending', label: '결제대기' }],
-        paymentList: [{ type: '예약금', amount: 50000, status: '대기', date: '-' }],
+        paymentList: [{ type: '상담비', amount: 50000, status: '대기', date: '-' }],
         photos: 2,
       },
       {
@@ -1080,7 +1080,7 @@
         concern: '목주름, 턱선 처짐', hope: '자연스러운 라인', history: '없음',
         ai: { severity: 58, label: '중등도', areas: ['목주름', '턱선 처짐'], needsReview: false },
         reservationList: [{ when: '2026.08.29 16:00', status: 'cancelled', label: '취소' }],
-        paymentList: [{ type: '예약금', amount: 50000, status: '환불불가·취소', date: '08.29' }],
+        paymentList: [{ type: '상담비', amount: 50000, status: '환불불가·취소', date: '08.29' }],
         photos: 2,
       },
     ];
@@ -1240,16 +1240,16 @@
     }
 
     const PAYMENTS = [
-      { patient: '이은지', type: '예약금', amount: 50000, method: '-', date: '09.05', status: 'pending', refundable: false },
-      { patient: '박서연', type: '예약금', amount: 50000, method: '카카오페이', date: '09.04', status: 'paid', refundable: false },
-      { patient: '최유리', type: '예약금', amount: 50000, method: '카드', date: '09.04', status: 'paid', refundable: false },
+      { patient: '이은지', type: '상담비', amount: 50000, method: '-', date: '09.05', status: 'pending', refundable: false },
+      { patient: '박서연', type: '상담비', amount: 50000, method: '카카오페이', date: '09.04', status: 'paid', refundable: false },
+      { patient: '최유리', type: '상담비', amount: 50000, method: '카드', date: '09.04', status: 'paid', refundable: false },
       { patient: '최유리', type: '시술비', amount: 27500000, method: '카드', date: '09.02', status: 'paid', refundable: true },
-      { patient: '한소민', type: '예약금', amount: 50000, method: '-', date: '09.04', status: 'pending', refundable: false },
-      { patient: '오지훈', type: '예약금', amount: 50000, method: '카카오페이', date: '09.03', status: 'paid', refundable: false },
-      { patient: '배수아', type: '예약금', amount: 50000, method: '-', date: '09.03', status: 'pending', refundable: false },
-      { patient: '문태현', type: '예약금', amount: 50000, method: '카드', date: '09.03', status: 'failed', refundable: false },
-      { patient: '강하은', type: '예약금', amount: 50000, method: '카드', date: '08.29', status: 'paid_noref', refundable: false },
-      { patient: '김도윤', type: '예약금', amount: 50000, method: '카드', date: '08.15', status: 'paid', refundable: false },
+      { patient: '한소민', type: '상담비', amount: 50000, method: '-', date: '09.04', status: 'pending', refundable: false },
+      { patient: '오지훈', type: '상담비', amount: 50000, method: '카카오페이', date: '09.03', status: 'paid', refundable: false },
+      { patient: '배수아', type: '상담비', amount: 50000, method: '-', date: '09.03', status: 'pending', refundable: false },
+      { patient: '문태현', type: '상담비', amount: 50000, method: '카드', date: '09.03', status: 'failed', refundable: false },
+      { patient: '강하은', type: '상담비', amount: 50000, method: '카드', date: '08.29', status: 'paid_noref', refundable: false },
+      { patient: '김도윤', type: '상담비', amount: 50000, method: '카드', date: '08.15', status: 'paid', refundable: false },
       { patient: '김도윤', type: '시술비', amount: 27500000, method: '카드', date: '08.20', status: 'refunded', refundable: false },
     ];
     const STATUS_META = {
@@ -1272,7 +1272,7 @@
         const [label, cls] = STATUS_META[p.status];
         const tr = document.createElement('tr');
         let action = '<span class="norefund-note">-</span>';
-        if (p.type === '예약금') action = '<span class="norefund-note">환불 불가</span>';
+        if (p.type === '상담비') action = '<span class="norefund-note">환불 불가</span>';
         else if (p.status === 'paid' && p.refundable) action = '<button type="button" class="btn-outline2" data-refund="' + i + '">환불 처리</button>';
         else if (p.status === 'refunded') action = '<span class="norefund-note">환불 완료</span>';
 
@@ -1324,7 +1324,7 @@
       { key: 'consult_received', name: '상담 신청 접수확인', channel: '푸시', text: '상담 신청이 접수되었습니다. AI 분석 결과를 확인해보세요.' },
       { key: 'reservation_confirmed', name: '예약 확정', channel: '알림톡', text: '[PDMPS] {날짜} {시간} Face Lift 상담 예약이 확정되었습니다.' },
       { key: 'reminder_d1', name: '예약 리마인드 (D-1)', channel: '알림톡', text: '[PDMPS] 내일 {시간} 예약이 있습니다. 잊지 말고 방문해주세요!' },
-      { key: 'payment_completed', name: '결제 완료', channel: '푸시', text: '예약금 결제가 완료되었습니다.' },
+      { key: 'payment_completed', name: '결제 완료', channel: '푸시', text: '상담비 결제가 완료되었습니다.' },
       { key: 'ai_flag_review', name: 'AI 확인 필요 (내부)', channel: '내부', text: '{환자명}님의 AI 분석 결과 확인이 필요합니다.' },
     ];
     let videoState = { title: 'Face Lift 과정 안내', duration: '3:24', registered: '2026.08.20', active: true };
@@ -1336,8 +1336,8 @@
         '<div class="settings-form">' +
           '<div class="settings-field"><label>시술명</label><input type="text" id="pf-name" value="' + PROCEDURE.name + '"></div>' +
           '<div class="settings-field"><label>기준 시술비 (원, VAT 포함)</label><input type="text" id="pf-price" value="' + fmt(PROCEDURE.price) + '"></div>' +
-          '<div class="settings-field"><label>예약금 (원)</label><input type="text" id="pf-deposit" value="' + fmt(PROCEDURE.deposit) + '">' +
-            '<div class="note">예약금은 환불 불가 정책과 연동되어 있어요. 변경 시 신중하게 결정해주세요.</div></div>' +
+          '<div class="settings-field"><label>상담비 (원)</label><input type="text" id="pf-deposit" value="' + fmt(PROCEDURE.deposit) + '">' +
+            '<div class="note">상담비는 환불 불가 정책과 연동되어 있어요. 변경 시 신중하게 결정해주세요.</div></div>' +
           '<div class="settings-field settings-switch-row"><span>환자 앱에 노출</span>' +
             '<label class="switch"><input type="checkbox" id="pf-active"' + (PROCEDURE.active ? ' checked' : '') + '><span class="track"></span><span class="knob"></span></label></div>' +
           '<div class="save-row"><button type="button" class="btn-save" id="pf-save">변경사항 저장</button><span class="save-toast" id="pf-toast">저장되었습니다</span></div>' +

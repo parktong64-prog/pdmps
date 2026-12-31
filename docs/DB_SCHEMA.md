@@ -153,7 +153,7 @@ erDiagram
 | category | text | 예: Face Lift |
 | name | text | 시술명 |
 | base_price | integer | 기준 시술비 (원) |
-| deposit_amount | integer | 예약금 (기본 50,000원 고정) |
+| deposit_amount | integer | 상담비 (기본 50,000원 고정) |
 | questionnaire_template_id | uuid FK | 이 시술의 문진표 템플릿 |
 | is_active | boolean | 노출 여부 |
 
@@ -276,12 +276,12 @@ erDiagram
 |---|---|---|
 | id | uuid PK | |
 | reservation_id | uuid FK → reservations | |
-| type | text | `deposit`(예약금) \| `procedure_fee`(시술비) |
-| amount | integer | 금액(원). 예약금은 기본 50,000 고정 |
+| type | text | `deposit`(상담비) \| `procedure_fee`(시술비) |
+| amount | integer | 금액(원). 상담비는 기본 50,000 고정 |
 | pg_provider | text | 예: `portone` |
 | pg_transaction_id | text | PG사 거래 ID |
 | status | text | `pending` \| `paid` \| `cancelled` \| `refunded` \| `failed` |
-| refundable | boolean | 예약금은 기본 `false` (환불 불가 정책) |
+| refundable | boolean | 상담비는 기본 `false` (환불 불가 정책) |
 | paid_at | timestamptz | |
 | created_at | timestamptz | |
 
@@ -485,7 +485,7 @@ create table notifications (
 - **이중 예약 방지**: `reservations.slot_id`를 `unique`로 걸어 동일 슬롯이 두 번 예약되지 않도록 DB 레벨에서 강제.
 - **결제가 예약을 확정한다**: 슬롯 선택 시점에는 `reservations.status = 'pending_payment'`, `reservation_slots.status = 'held'`로만 잠그고, PG 결제 승인 웹훅을 받은 뒤에야 `confirmed`/`booked`로 전환한다. `payment_deadline`을 지난 미결제 건은 배치/Edge Function이 주기적으로 `cancelled` 처리하고 슬롯을 `open`으로 되돌린다.
 - **AI 결과는 참고 자료로 분리 보관한다**: `ai_photo_analyses`/`simulation_images`는 `consultation_photos`에 종속된 별도 테이블로 분리해, AI 결과가 상담/예약의 확정 상태에 직접 관여하지 않도록 설계. 유일하게 연결되는 지점은 `needs_review` 플래그 → `consultations.status = 'needs_review'` 전환뿐이다.
-- **예약금 정책 반영**: `procedures.deposit_amount` 기본값 50,000원 고정, `payments.refundable` 기본 `false`로 [prd.md](../prd.md)의 환불 불가 정책 반영.
+- **상담비 정책 반영**: `procedures.deposit_amount` 기본값 50,000원 고정, `payments.refundable` 기본 `false`로 [prd.md](../prd.md)의 환불 불가 정책 반영.
 - **문진표 동적 구성**: `questionnaire_templates` + `questionnaire_fields`로 시술별 질문을 관리자가 코드 수정 없이 편집 가능하도록 설계.
 - **민감정보 분리**: 사진(`consultation_photos`), AI 분석/시뮬레이션 이미지는 Storage 경로만 DB에 저장하고 실제 파일은 비공개 버킷 + RLS로 접근 제어.
 - **RLS(Row Level Security)**: Supabase 사용 시 `patients`는 본인 행만, `staff`는 역할에 따라 담당 상담/전체 상담에 접근하도록 정책 정의 필요 (별도 마이그레이션에서 작성).

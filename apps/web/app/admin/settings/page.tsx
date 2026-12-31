@@ -152,7 +152,7 @@ function ProcedureTab() {
           className="w-full rounded-lg border border-[var(--line)] bg-[var(--card-bg)] px-3 py-2.5 text-[0.88rem] outline-none focus:border-[var(--accent)]"
         />
       </Field>
-      <Field label="예약금 (원)" note="예약금은 환불 불가 정책과 연동되어 있어요. 변경 시 신중하게 결정해주세요.">
+      <Field label="상담비 (원)" note="상담비는 환불 불가 정책과 연동되어 있어요. 변경 시 신중하게 결정해주세요.">
         <input
           type="text"
           value={depositInput}
@@ -214,7 +214,7 @@ function TemplatesTab() {
     { key: "consult_received", name: "상담 신청 접수확인", channel: "푸시", text: "상담 신청이 접수되었습니다. AI 분석 결과를 확인해보세요." },
     { key: "reservation_confirmed", name: "예약 확정", channel: "알림톡", text: "[PDM박동만성형외과] {날짜} {시간} 상담 예약이 확정되었습니다." },
     { key: "reminder_d1", name: "예약 리마인드 (D-1)", channel: "알림톡", text: "[PDM박동만성형외과] 내일 {시간} 예약이 있습니다. 잊지 말고 방문해주세요!" },
-    { key: "payment_completed", name: "결제 완료", channel: "푸시", text: "예약금 결제가 완료되었습니다." },
+    { key: "payment_completed", name: "결제 완료", channel: "푸시", text: "상담비 결제가 완료되었습니다." },
     { key: "ai_flag_review", name: "AI 확인 필요 (내부)", channel: "내부", text: "{환자명}님의 AI 분석 결과 확인이 필요합니다." },
   ]);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);

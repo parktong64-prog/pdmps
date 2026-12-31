@@ -126,7 +126,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
       // 2) 토스페이먼츠 결제창으로 이동 (성공/실패 후 콜백 URL로 자동 리다이렉트됨)
       const origin = window.location.origin;
       if (intl) {
-        // 해외 환자: 달러(USD) 예약금을 토스페이먼츠 해외간편결제(PayPal)로 결제한다.
+        // 해외 환자: 달러(USD) 상담비를 토스페이먼츠 해외간편결제(PayPal)로 결제한다.
         await tossPayments.requestPayment("해외간편결제", {
           provider: "PAYPAL",
           currency: "USD",
