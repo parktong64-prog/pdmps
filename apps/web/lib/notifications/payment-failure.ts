@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
+import { SITE_URL } from "@/lib/business";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { sendSms, smsDelivery } from "./sms";
 
@@ -13,6 +14,9 @@ const text = `[박동만성형외과]
 승인 또는 출금 내역이 있다면 중복 결제를 피하기 위해 다시 결제하지 마시고 병원으로 문의해 주세요.
 
 온라인 결제 시스템을 개선했습니다. 승인·출금 내역이 없고 예약을 계속 진행하시려면, 번거로우시겠지만 예약 가능한 일시를 다시 선택한 뒤 상담비를 결제해 주세요.
+
+예약 및 상담비 결제 바로가기
+${SITE_URL}/consult/schedule
 
 문의 010-5617-8888`;
 
