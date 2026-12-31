@@ -21,14 +21,14 @@ try{
  await build('i18n/patient.zh.ts','patient.zh.mjs');
  await build('i18n/patient.ru.ts','patient.ru.mjs');
  await build('i18n/patient.ts','patient.mjs',[[/"@\/lib\/business"/g,'"./business.mjs"'],[/"\.\/patient.zh"/g,'"./patient.zh.mjs"'],[/"\.\/patient.ru"/g,'"./patient.ru.mjs"']]);
- const stubs=`export const TIMES=["13:00"]; export const isClosedDay=()=>false; export const isSlotInPast=()=>false;
+ const stubs=`export const registerPaymentCheck=async()=>{}; export const recordDecline=async()=>{}; export const TIMES=["13:00"]; export const isClosedDay=()=>false; export const isSlotInPast=()=>false;
  export const alimtalkLabels=()=>({dateLabel:"mock",timeLabel:"mock"});
  export const sendReservationNotificationEmail=async()=>({ok:true});
  export const sendReservationConfirmedAlimtalk=async()=>({ok:true});
  export const sendAdminReservationAlert=async()=>({ok:true});
  export const createAdminClient=()=>globalThis.__mockDB;`;
  await writeFile(join(dir,'stubs.mjs'),stubs);
- await build('payments/toss.ts','toss.mjs',[[/import "server-only";/g,''],[/"@\/lib\/(supabase\/admin|booking|notifications\/email|notifications\/alimtalk)"/g,'"./stubs.mjs"'],[/"@\/lib\/i18n\/patient"/g,'"./patient.mjs"']]);
+ await build('payments/toss.ts','toss.mjs',[[/import "server-only";/g,''],[/"@\/lib\/(supabase\/admin|booking|notifications\/payment-failure|notifications\/email|notifications\/alimtalk)"/g,'"./stubs.mjs"'],[/"@\/lib\/i18n\/patient"/g,'"./patient.mjs"']]);
  const {foreignDepositUsd,foreignDepositLabel,foreignText}=await import(pathToFileURL(join(dir,'patient.mjs')));
  const {createPendingReservation,confirmTossPayment,cancelPendingReservation}=await import(pathToFileURL(join(dir,'toss.mjs')));
  process.env.TOSS_SECRET_KEY='mock-only';

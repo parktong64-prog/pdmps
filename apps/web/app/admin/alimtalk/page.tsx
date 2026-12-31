@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MANUAL_TEMPLATES, renderTemplateBody } from "@/lib/notifications/manual-templates";
 import { extractPhones, readFileAsText } from "@/lib/phone-extract";
@@ -237,8 +238,11 @@ export default function AlimtalkSendPage() {
 
   return (
     <div>
-      <div className="mb-4 flex items-end justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-[family-name:var(--font-display)] text-[1.4rem] font-bold">문자·알림톡 발송</h1>
+        <Link href="/admin/alimtalk/payment-notices" className="rounded-full border border-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]">
+          결제 안내 문자 발송 내역 ›
+        </Link>
         <div className="text-[0.8rem] text-[var(--ink-soft)]">{isText ? "솔라피로 단문·장문 문자를 보냅니다" : "승인된 템플릿으로 알림톡을 보냅니다"}</div>
       </div>
 

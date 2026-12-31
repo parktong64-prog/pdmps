@@ -1,4 +1,5 @@
 import "server-only";
+import { registerPaymentCheck, recordDecline } from "@/lib/notifications/payment-failure";
 import type { BookingSource } from "@/lib/funnel/booking-source";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { alimtalkLabels, isClosedDay, isSlotInPast, TIMES } from "@/lib/booking";
@@ -108,7 +109,10 @@ export async function createPendingReservation(input: PendingReservationInput): 
   // email은 더 이상 입력받지 않는다 — upsert 대상에서 빼서 기존 환자의 이메일 기록은 그대로 둔다.
   const { data: patient, error: patientErr } = await supabase
     .from("patients")
-    .upsert(intl && email ? { name, phone, email } : { name, phone }, { onConflict: "phone" })
+    .upsert({
+      name, phone, ...(intl && email ? { email } : {}),
+      ...(process.env.VERCEL_ENV === "production" ? { web_checkout_at: new Date().toISOString() } : {}),
+    }, { onConflict: "phone" })
     .select("id")
     .single();
   if (patientErr || !patient) {
@@ -196,6 +200,10 @@ export async function createPendingReservation(input: PendingReservationInput): 
     return { ok: false, error: "결제 정보 저장에 실패했습니다.", status: 500 };
   }
 
+  if (!intl) {
+    await registerPaymentCheck(supabase, reservation.id, patient.id, phone, name, amount)
+      .catch(() => console.error("결제 안내 확인 등록 실패"));
+  }
   return {
     ok: true,
     orderId: reservation.id,
@@ -315,6 +323,10 @@ export async function confirmTossPayment(params: { paymentKey: string; orderId: 
       // 동일 주문의 승인 완료가 확인되는 경우에만 다시 확정 처리한다.
       let payment = await res.json().catch(() => null);
       if (!res.ok) {
+        if (!isIntl && quote && res.status === 403) {
+          await recordDecline(supabase, reservation.id, payment?.code)
+            .catch(() => console.error("결제 거절 기록 실패"));
+        }
         const lookup = await fetch(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(params.paymentKey)}`, { headers });
         if (!lookup.ok) return { ok: false, error: payment?.message || "결제 승인에 실패했습니다." };
         payment = await lookup.json().catch(() => null);

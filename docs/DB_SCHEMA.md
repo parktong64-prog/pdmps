@@ -496,3 +496,15 @@ create table notifications (
 - 리뷰/후기 기능 추가 시 `reviews` 테이블을 `reservations`에 연결.
 - 채팅 상담을 재도입할 경우 `chat_rooms`(consultation_id 1:1) / `chat_messages`(sender_type: patient\|staff\|system) 테이블을 이전 설계대로 다시 추가.
 - AI 모델 교체/A-B 테스트 대비, `ai_photo_analyses.model_name` / `simulation_images.model_name`으로 버전을 항상 기록해 결과 추적성을 유지.
+
+### 미예약 웹 결제 정보와 안내 이력
+
+`20261231135000_payment_failure_notices.sql`을 앱 배포 전에 적용한다. 운영 웹 결제에서만
+`patients.web_checkout_at`을 갱신한다. 마지막 입력 1시간 이후 상담·예약·알림이 없고
+확인 및 안내 처리가 끝난 미예약자만 5분마다 삭제한다. 재예약하면 삭제 대상에서 제외된다.
+장애 시 4일이 지난 미처리 건은 발송에서 제외한다.
+
+`payment_failure_notices`는 주문별 확인 상태, 실패 확인 시각, 발송 시각 및 결과를 기록한다.
+환자 삭제 시 연결을 끊고 발송 처리 후 수신자 검증값을 비운다. 접수 결과가 불명확하면 재발송하지 않는다.
+`payment_notice_ticks`는 서버가 50초 이내에 한 번만 사용할 수 있는 작업 ID를 보관한다.
+두 테이블은 RLS를 켜고 일반 클라이언트 접근을 차단한다.
