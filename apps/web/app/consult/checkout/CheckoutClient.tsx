@@ -342,7 +342,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
 
               <div className="mt-4 rounded-xl border border-[var(--danger)] bg-[var(--danger-soft)] px-4 pt-4 pb-2">
                 <p id="consultation-notice" className="text-base leading-relaxed font-bold [overflow-wrap:anywhere] break-keep text-[var(--danger)]">
-                  {intl ? E.consultationNotice : "최근 3개월 이내에 수술 또는 시술을 받으신 경우 상담이 불가합니다. 해당되거나 해당 여부가 불확실하면 결제하지 마시고 먼저 병원(02-512-9300)에 문의해 주세요."}
+                  {intl ? E.consultationNotice : "최근 3개월 이내에 수술 또는 시술을 받으신 경우 상담이 제한될 수 있습니다. 해당되거나 해당 여부가 불확실하면 결제하지 마시고 먼저 병원(02-512-9300)에 문의해 주세요."}
                 </p>
                 <label className="mt-2 flex min-h-12 cursor-pointer items-center gap-3 py-2 text-[0.96rem] leading-snug font-bold">
                   <input
