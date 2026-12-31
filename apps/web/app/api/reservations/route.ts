@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createPendingReservation } from "@/lib/payments/toss";
+import { isBookingSource } from "@/lib/funnel/booking-source";
 import { bookingErrorText, foreignText, isForeign, parseLang } from "@/lib/i18n/patient";
 
 const PHONE_RE = /^01[016789]-\d{3,4}-\d{4}$/;
@@ -18,6 +19,7 @@ type Body = {
   date?: string; // YYYY-MM-DD
   time?: string; // HH:mm
   noticeConfirmed?: boolean;
+  bookingSource?: unknown;
   displayedAmount?: number;
   displayedCurrency?: string;
 };
@@ -67,7 +69,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "예약 일시가 올바르지 않습니다." }, { status: 400 });
   }
 
-  const result = await createPendingReservation({ name, phone, date, time, lang, email, displayedAmount: body.displayedAmount, displayedCurrency: body.displayedCurrency });
+  const result = await createPendingReservation({
+    name, phone, date, time, lang, email,
+    bookingSource: isBookingSource(body.bookingSource) ? body.bookingSource : "unknown",
+    displayedAmount: body.displayedAmount, displayedCurrency: body.displayedCurrency,
+  });
   if (!result.ok) {
     return NextResponse.json({ error: intl ? bookingErrorText(lang, result.error) : result.error }, { status: result.status });
   }

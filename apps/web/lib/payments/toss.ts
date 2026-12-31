@@ -1,4 +1,5 @@
 import "server-only";
+import type { BookingSource } from "@/lib/funnel/booking-source";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { alimtalkLabels, isClosedDay, isSlotInPast, TIMES } from "@/lib/booking";
 import { sendReservationNotificationEmail } from "@/lib/notifications/email";
@@ -20,6 +21,7 @@ export type PendingReservationInput = {
   /** UI에 표시된 금액: 서버의 새로운 견적과 다르면 주문 생성 전 409. */
   displayedAmount?: number;
   displayedCurrency?: string;
+  bookingSource?: BookingSource;
 };
 
 export type PendingReservationResult =
@@ -167,6 +169,7 @@ export async function createPendingReservation(input: PendingReservationInput): 
       patient_id: patient.id,
       status: "pending_payment",
       payment_deadline: paymentDeadline.toISOString(),
+      booking_source: input.bookingSource ?? "unknown",
       lang,
     })
     .select("id")
