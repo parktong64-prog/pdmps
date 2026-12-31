@@ -22,7 +22,7 @@ const mockFetch = async (url, init) => {
   assert.match(body.text,/승인 또는 출금 내역이 있다면 중복 결제.*다시 결제하지 마시고/);
   assert.match(body.text,/결제 시스템을 개선했습니다.*승인·출금 내역이 없고.*다시 선택한 뒤 상담비를 결제해 주세요/);
   assert.ok(body.text.indexOf("중복 결제") < body.text.indexOf("다시 선택"));
-  assert.match(body.text,/문의 02-512-9300$/);
+  assert.match(body.text,/문의 010-5617-8888$/);
   assert.equal(body.type,"LMS");
   if (outcome === "timeout") throw Error("timeout");
   return Response.json(outcome);
