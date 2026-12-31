@@ -22,7 +22,7 @@ export function senderPhoneMasked(): string | null {
   return `${raw.slice(0, 3)}-****-${raw.slice(-4)}`;
 }
 
-export type SmsResult = { ok: true } | { ok: false; error: string };
+export type SmsResult = { ok: true; messageId?: string; statusCode?: string } | { ok: false; error: string; uncertain?: boolean };
 
 export async function sendSms(input: { to: string; text: string; subject?: string }): Promise<SmsResult> {
   const apiKey = process.env.SOLAPI_API_KEY;
@@ -54,9 +54,12 @@ export async function sendSms(input: { to: string; text: string; subject?: strin
       signal: AbortSignal.timeout(8000),
     });
     const bodyText = await res.text().catch(() => "");
-    if (!res.ok) return { ok: false, error: `문자 발송 실패 (${res.status}) ${bodyText.slice(0, 300)}` };
+    if (!res.ok) return { ok: false, uncertain: res.status >= 500, error: `문자 발송 실패 (${res.status}) ${bodyText.slice(0, 300)}` };
     try {
-      const body = JSON.parse(bodyText) as { statusCode?: string | number };
+      const body = JSON.parse(bodyText) as { messageId?: string; statusCode?: string | number };
+      if (typeof body.messageId === "string" && body.messageId && ["2000", "4000"].includes(String(body.statusCode))) {
+        return { ok: true, messageId: body.messageId, statusCode: String(body.statusCode) };
+      }
       if (body.statusCode !== undefined && !String(body.statusCode).startsWith("2")) {
         return { ok: false, error: `문자 발송 실패 (statusCode ${body.statusCode}) ${bodyText.slice(0, 300)}` };
       }
@@ -65,6 +68,23 @@ export async function sendSms(input: { to: string; text: string; subject?: strin
     }
     return { ok: true };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? `문자 발송 중 오류: ${err.message}` : "문자 발송 중 오류" };
+    return { ok: false, uncertain: true, error: err instanceof Error ? `문자 발송 중 오류: ${err.message}` : "문자 발송 중 오류" };
   }
+}
+
+export async function smsDelivery(messageId: string) {
+  const key = process.env.SOLAPI_API_KEY;
+  const secret = process.env.SOLAPI_API_SECRET;
+  if (!key || !secret) return null;
+  const query = new URLSearchParams({ criteria: "messageId", cond: "eq", value: messageId });
+  const response = await fetch(`https://api.solapi.com/messages/v4/list?${query}`, {
+    cache: "no-store", signal: AbortSignal.timeout(4500),
+    headers: { Authorization: authHeader(key, secret) },
+  });
+  if (!response.ok) return null;
+  const message = (await response.json())?.messageList?.[messageId];
+  if (message?.messageId !== messageId) return null;
+  if (String(message.statusCode) === "4000") return "delivered";
+  return message.status === "COMPLETE" && /^[123]\d{3}$/.test(String(message.statusCode))
+    && String(message.statusCode) !== "2000" ? "failed" : null;
 }

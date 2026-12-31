@@ -1,5 +1,6 @@
 "use server";
 
+import { incompleteReason } from "./patient-history";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { consultationStatusMeta, type StatusKey } from "@/lib/admin/status";
@@ -665,45 +666,28 @@ async function loadPatientRecords(archived: boolean) {
     const { data, error } = await query.order("id").range(patients.length, patients.length + size - 1);
     if (error || !data) return null;
     patients.push(...data);
-    if (data.length < size) return patients;
+    if (data.length < size) return patients.filter(p => !incompleteReason(p));
   }
-}
-
-function incompleteReason({ consultations, reservations }: PatientRecord) {
-  if (!reservations.length) return consultations.length ? null : "상담·예약 이력 없음";
-  // 기존 환자가 재예약을 시도해도 기존 상담, 취소, 확정, 수기 예약 이력을 우선한다.
-  if (reservations.some(r => r.status !== "pending_payment" ||
-      r.payments.some(p => p.status === "paid" || p.status === "refunded"))) return null;
-  const pending = new Set(reservations.map(r => r.consultation_id));
-  if (consultations.some(c => !pending.has(c.id) || c.status !== "reserved")) return null;
-  return "결제 대기";
 }
 
 // 현재 목록 또는 상세에서 요청한 번호만 반환한다. 매 요청마다 서버에서 권한을 재확인한다.
 export async function revealPatientPhones(
-  scope: "active" | "incomplete" | "archived" | { patientId: string },
+  scope: "active" | "archived" | { patientId: string },
 ): Promise<Record<string, string> | null> {
   if (!(await patientAccess())?.canRevealPhones) return null;
-  if (scope === "active" || scope === "incomplete") {
-    const patients = await loadPatientRecords(false);
-    if (!patients) return null;
-    return Object.fromEntries(patients
-      .filter(p => Boolean(incompleteReason(p)) === (scope === "incomplete"))
-      .map(p => [p.id, p.phone]));
+  if (scope !== "active" && scope !== "archived" && !(typeof scope?.patientId === "string" && scope.patientId)) return null;
+  if (typeof scope === "object") {
+    const { data } = await createAdminClient().from("patients")
+      .select("id, phone, consultations(id, status), reservations(consultation_id, status, payments(status))")
+      .eq("id", scope.patientId).single();
+    return data && !incompleteReason(data) ? { [data.id]: data.phone } : null;
   }
-  let query = createAdminClient().from("patients").select("id, phone");
-  if (scope === "archived") query = query.not("archived_at", "is", null);
-  else if (typeof scope?.patientId === "string" && scope.patientId) query = query.eq("id", scope.patientId);
-  else return null;
-
-  const { data, error } = await query;
-  if (error || !data) return null;
-  return Object.fromEntries(data.map((p) => [p.id, p.phone as string]));
+  const patients = await loadPatientRecords(scope === "archived");
+  return patients ? Object.fromEntries(patients.map(p => [p.id, p.phone])) : null;
 }
 
 export type PatientListRow = {
   id: string;
-  incompleteReason: string | null;
   name: string;
   phone: string;
   visits: number;
@@ -754,7 +738,6 @@ export async function getPatientsList(options?: { includeArchived?: boolean }) {
       const lastActivity = activityDates.length > 0 ? activityDates.sort().at(-1)! : (p.created_at as string);
       return {
         id: p.id as string,
-        incompleteReason: options?.includeArchived ? null : incompleteReason(p),
         name: p.name as string,
         phone: maskPatientPhone(p.phone),
         visits: myConsultations.length,
@@ -808,8 +791,10 @@ export async function getPatientDetail(patientId: string): Promise<PatientDetail
   const access = await patientAccess();
   if (!access) return null;
   const supabase = createAdminClient();
-  const { data: patient } = await supabase.from("patients").select("id, name, phone, email, archived_at").eq("id", patientId).single();
-  if (!patient) return null;
+  const { data: patient } = await supabase.from("patients")
+    .select("id, name, phone, email, archived_at, consultations(id, status), reservations(consultation_id, status, payments(status))")
+    .eq("id", patientId).single();
+  if (!patient || incompleteReason(patient)) return null;
 
   const { data: consultations } = await supabase
     .from("consultations")

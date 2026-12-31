@@ -1,5 +1,6 @@
 "use server";
 
+import { incompleteReason } from "./patient-history";
 import { createHash } from "crypto";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -101,10 +102,10 @@ export async function listPatientsForSend(): Promise<PatientOption[]> {
   if (!(await requireAdmin()).ok) return [];
   const { data } = await createAdminClient()
     .from("patients")
-    .select("id, name, phone")
+    .select("id, name, phone, consultations(id, status), reservations(consultation_id, status, payments(status))")
     .is("archived_at", null)
     .order("created_at", { ascending: false });
-  return (data ?? []).map((p) => ({ id: p.id as string, name: p.name as string, phone: p.phone as string }));
+  return (data ?? []).filter(p => !incompleteReason(p)).map(({ id, name, phone }) => ({ id, name, phone }));
 }
 
 export type BatchResult = { ok: boolean; sent: number; failed: { phone: string; reason: string }[]; error?: string };
