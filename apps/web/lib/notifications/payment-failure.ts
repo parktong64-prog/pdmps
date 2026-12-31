@@ -8,9 +8,13 @@ const table = "payment_failure_notices";
 const minute = 60_000;
 const after = (minutes: number) => new Date(Date.now() + minutes * minute).toISOString();
 const text = `[박동만성형외과]
-온라인 결제가 완료되지 않아 안내드립니다. 이용에 불편을 드려 진심으로 사과드립니다.
-이미 승인 또는 출금 내역이 있다면 중복 결제하지 마시고 병원으로 문의해 주세요.
-문의 02-512-9300`;
+상담비 결제가 완료되지 않아 예약이 확정되지 않았습니다. 불편을 드려 진심으로 사과드립니다.
+
+승인 또는 출금 내역이 있다면 중복 결제를 피하기 위해 다시 결제하지 마시고 병원으로 문의해 주세요.
+
+온라인 결제 시스템을 개선했습니다. 승인·출금 내역이 없고 예약을 계속 진행하시려면, 번거로우시겠지만 예약 가능한 일시를 다시 선택한 뒤 상담비를 결제해 주세요.
+
+문의 010-5617-8888`;
 
 function liveKey() {
   const key = process.env.TOSS_SECRET_KEY?.trim();
