@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { rememberBookingSource } from "@/lib/funnel/booking-source";
 
 /**
  * AI 답변의 링크를 눌러 들어온 방문을 서버에 알린다. (referrer / utm_source가 있을 때만)
@@ -9,6 +10,7 @@ import { useEffect } from "react";
 export function AiReferralTracker() {
   useEffect(() => {
     try {
+      rememberBookingSource();
       const params = new URLSearchParams(location.search);
       const utm = params.get("utm_source") || "";
       const referrer = document.referrer || "";

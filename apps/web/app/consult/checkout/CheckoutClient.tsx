@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { loadTossPayments } from "@tosspayments/payment-sdk";
 import { loadCheckoutDraft, saveCheckoutDraft } from "@/lib/checkout/draft";
+import { readBookingSource } from "@/lib/funnel/booking-source";
 import { foreignText, isForeign, localePath, foreignDepositLabel, foreignDepositUsd, FOREIGN_HELP_EMAIL, type Lang } from "@/lib/i18n/patient";
 
 type FieldErrors = { name?: string; email?: string; phone?: string; consent?: string };
@@ -112,6 +113,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
         body: JSON.stringify({
           name: name.trim(), phone: phone.trim(), email: email.trim(), date, time, lang,
           noticeConfirmed,
+          bookingSource: readBookingSource(),
           displayedAmount: intl ? foreignDepositUsd(lang) : fee,
           displayedCurrency: intl ? "USD" : "KRW",
         }),

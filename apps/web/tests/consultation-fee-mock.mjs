@@ -74,7 +74,10 @@ try{
  };
  const input=(lang,amount,currency)=>({name:'Fake',phone:'010-0000-0000',email:'fake@example.invalid',date:'2099-01-01',time:'13:00',lang,displayedAmount:amount,displayedCurrency:currency});
  await writeFile(join(dir,'response.mjs'),'export const NextResponse = Response;');
+ await build('ai-traffic/classify.ts','classify.mjs');
+ await build('funnel/booking-source.ts','source.mjs',[['"@/lib/ai-traffic/classify"','"./classify.mjs"']]);
  await build('../app/api/reservations/route.ts','route.mjs',[
+  ['"@/lib/funnel/booking-source"','"./source.mjs"'],
   ['"next/server"','"./response.mjs"'],
   ['"@/lib/payments/toss"','"./toss.mjs"'],
   ['"@/lib/i18n/patient"','"./patient.mjs"'],
@@ -84,7 +87,7 @@ try{
   reset();
   const data=lang==='ko'?input(lang,50000,'KRW'):input(lang,50,'USD');
   const submit=noticeConfirmed=>POST(new Request('http://localhost/api/reservations',{
-   method:'POST',body:JSON.stringify({...data,noticeConfirmed}),
+   method:'POST',body:JSON.stringify({...data,noticeConfirmed,bookingSource:lang==='ko'?'youtube':'admin'}),
   }));
   for(const value of [undefined,false,null,'true',1]){
    const response=await submit(value);
@@ -93,6 +96,7 @@ try{
   }
   const response=await submit(true);
   check(response.ok && !!(await response.json()).orderId && tables.payments.length===1,'confirmed checkout creates one order');
+  check(tables.reservations[0].booking_source===(lang==='ko'?'youtube':'unknown'),'save only validated channels');
  }
  for(const fee of [50000,70000,100000]){
   for(const lang of ['ko','en','zh','ru']){

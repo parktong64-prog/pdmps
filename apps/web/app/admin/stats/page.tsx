@@ -1,6 +1,7 @@
 import { getFunnelStats, getAiAccessStats, getHomepageVisitStats } from "@/lib/admin/actions";
 import { AI_SITES, AI_SITE_LABEL } from "@/lib/ai-traffic/classify";
 import { FUNNEL_LANGS, FUNNEL_LANG_LABEL } from "@/lib/admin/stats-langs";
+import BookingSources from "./BookingSources";
 
 // 실시간 집계이므로 정적 캐싱을 끈다.
 export const dynamic = "force-dynamic";
@@ -19,11 +20,12 @@ function daysAgoKST(n: number) {
 export default async function StatsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; sourceRange?: string }>;
 }) {
   const params = await searchParams;
   const to = params.to || todayKST();
   const from = params.from || daysAgoKST(6);
+  const allSources = params.sourceRange === "all" || (!params.from && !params.to && !params.sourceRange);
 
   const [funnel, allAccessRows, visits] = await Promise.all([
     getFunnelStats(from, to),
@@ -109,6 +111,8 @@ export default async function StatsPage({
           조회
         </button>
       </form>
+
+      <BookingSources from={from} to={to} allTime={allSources} />
 
       <div className="mb-6 rounded-[14px] border border-[var(--line)] bg-[var(--card-bg)] p-[18px]">
         <div className="mb-1 text-[0.82rem] font-bold">홈페이지 방문 현황 (언어별 4개 사이트)</div>
