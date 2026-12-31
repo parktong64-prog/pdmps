@@ -18,7 +18,11 @@ const mockFetch = async (url, init) => {
   calls++;
   const body = JSON.parse(init.body).message;
   assert.equal(body.to, phone.replaceAll("-",""));
-  assert.doesNotMatch(body.text,/https?:|할인|이벤트/);
+  assert.doesNotMatch(body.text,/할인|이벤트/);
+  const schedule = "https://booking.parkdongman.com/consult/schedule";
+  assert.deepEqual(body.text.match(/https?:\/\/\S+/g), [schedule]);
+  assert.ok(body.text.includes(`예약 및 상담비 결제 바로가기\n${schedule}\n`));
+  assert.ok(body.text.indexOf("다시 선택") < body.text.indexOf(schedule));
   assert.match(body.text,/승인 또는 출금 내역이 있다면 중복 결제.*다시 결제하지 마시고/);
   assert.match(body.text,/결제 시스템을 개선했습니다.*승인·출금 내역이 없고.*다시 선택한 뒤 상담비를 결제해 주세요/);
   assert.ok(body.text.indexOf("중복 결제") < body.text.indexOf("다시 선택"));
@@ -36,6 +40,7 @@ function load(name) {
   modules["./"+name] = exp;
   return exp;
 }
+modules["@/lib/business"] = load("../business");
 load("text-utils"); load("sms");
 const {registerPaymentCheck,recordDecline,runPaymentNotices} = load("payment-failure");
 const db = {
