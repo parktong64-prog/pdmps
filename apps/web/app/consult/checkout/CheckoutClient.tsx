@@ -1,6 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import DirectCard from "./DirectCard";
+import { isDomesticCard, type DomesticCard } from "@/lib/payments/domestic-cards";
 import ForeignPaymentHelp from "./ForeignPaymentHelp";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -51,7 +53,9 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
   const [noticeConfirmed, setNoticeConfirmed] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [payingVia, setPayingVia] = useState<"default" | "direct" | null>(null);
+  const paying = payingVia !== null;
+  const paymentLock = useRef(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
 
   // 결제 실패·취소·뒤로가기로 이 화면이 다시 열리면 직전에 입력한 인적사항을 복원한다.
@@ -100,9 +104,11 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
     setStep("payment");
   }
 
-  async function handlePay() {
-    if (!noticeConfirmed || paying) return;
-    setPaying(true);
+  async function handlePay(card?: DomesticCard) {
+    if (!noticeConfirmed || paying || paymentLock.current) return;
+    if (card !== undefined && (intl || !isDomesticCard(card))) return;
+    paymentLock.current = true;
+    setPayingVia(card ? "direct" : "default");
     setSubmitError(null);
     try {
       // Validate/load the payment client before creating a hold.
@@ -116,6 +122,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
         body: JSON.stringify({
           name: name.trim(), phone: phone.trim(), email: email.trim(), date, time, lang,
           noticeConfirmed,
+          ...(card ? { directCard: card, paymentTermsAgreed: true } : {}),
           ...(intl ? { contactConsent: consent } : {}),
           bookingSource: readBookingSource(),
           displayedAmount: intl ? foreignDepositUsd(lang) : fee,
@@ -129,7 +136,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
         throw new CheckoutError(intl ? E.priceChanged : "상담비가 변경되었습니다. 새로고침한 뒤 다시 확인해주세요.");
       }
 
-      // 2) 토스페이먼츠 결제창으로 이동 (성공/실패 후 콜백 URL로 자동 리다이렉트됨)
+      // 2) 통합창과 카드사 자체창은 동일한 주문, 승인 및 실패 처리를 사용한다.
       const origin = window.location.origin;
       if (intl) {
         // 해외 환자: 달러(USD) 상담비를 토스페이먼츠 해외간편결제(PayPal)로 결제한다.
@@ -146,6 +153,7 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
         } as unknown as Parameters<typeof tossPayments.requestPayment>[1]);
       } else {
         await tossPayments.requestPayment("카드", {
+          ...(card ? { flowMode: "DIRECT" as const, cardCompany: card, cardInstallmentPlan: 0 } : {}),
           amount: data.amount,
           orderId: data.orderId,
           orderName: data.orderName,
@@ -163,7 +171,8 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
             ? E.errPayGeneric
             : "결제 진행 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.",
       );
-      setPaying(false);
+      paymentLock.current = false;
+      setPayingVia(null);
     }
   }
 
@@ -373,7 +382,8 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
               </div>
 
               {submitError && (
-                <div className="mt-3.5 rounded-[10px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.78rem] leading-[1.55] text-[var(--danger)]">
+                <div role="alert" ref={node => { node?.scrollIntoView({ block: "nearest" }); }}
+                  className="mt-3.5 rounded-[10px] bg-[var(--danger-soft)] px-3 py-2.5 text-[0.78rem] leading-[1.55] text-[var(--danger)]">
                   {submitError}
                   {intl ? <ForeignPaymentHelp lang={lang} retry /> : <PayHelp text="결제가 계속 되지 않으면 성함, 연락처, 희망 일시를 이메일로 보내주세요. 예약을 도와드릴게요." />}
                 </div>
@@ -382,11 +392,25 @@ function CheckoutForm({ lang, fee }: { lang: Lang; fee: number }) {
               <button
                 type="button"
                 disabled={!noticeConfirmed || paying}
-                onClick={handlePay}
+                onClick={() => handlePay()}
                 className="mt-[18px] block w-full rounded-[11px] bg-[var(--accent)] px-2 whitespace-nowrap py-[22px] text-center text-[clamp(1.1rem,calc((100vw_-_110px)/10.5),1.84rem)] font-bold leading-tight tracking-tight text-white transition-[filter,opacity] hover:brightness-[1.06] disabled:pointer-events-none disabled:opacity-60"
               >
-                {paying ? (intl ? E.paying : "결제창 여는 중…") : intl ? E.payButton(foreignDepositUsd(lang)) : feeLabel + " 카드결제"}
+                {payingVia === "default" ? (intl ? E.paying : "결제창 여는 중…") : intl ? E.payButton(foreignDepositUsd(lang)) : (
+                  <>
+                    {feeLabel} 카드결제
+                    <span className="mt-1 block text-sm font-medium">토스 결제창</span>
+                  </>
+                )}
               </button>
+              {!intl && (
+                <DirectCard
+                  key={String(noticeConfirmed)}
+                  feeLabel={feeLabel}
+                  disabled={!noticeConfirmed || paying}
+                  opening={payingVia === "direct"}
+                  onPay={handlePay}
+                />
+              )}
             </>
           )}
         </div>
