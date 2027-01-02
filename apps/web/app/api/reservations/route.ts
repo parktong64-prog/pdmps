@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createPendingReservation } from "@/lib/payments/toss";
+import { isDomesticCard } from "@/lib/payments/domestic-cards";
 import { isBookingSource } from "@/lib/funnel/booking-source";
 import { bookingErrorText, foreignText, isForeign, parseLang } from "@/lib/i18n/patient";
 
@@ -19,6 +20,8 @@ type Body = {
   date?: string; // YYYY-MM-DD
   time?: string; // HH:mm
   noticeConfirmed?: boolean;
+  directCard?: unknown;
+  paymentTermsAgreed?: boolean;
   contactConsent?: boolean;
   bookingSource?: unknown;
   displayedAmount?: number;
@@ -46,6 +49,15 @@ export async function POST(req: Request) {
       { error: intl ? E.errNotice : "결제 전 최근 3개월 이내 수술·시술 관련 안내를 읽고 확인해주세요." },
       { status: 400 },
     );
+  }
+
+  if (body.directCard !== undefined || body.paymentTermsAgreed !== undefined) {
+    if (intl || !isDomesticCard(body.directCard) || body.paymentTermsAgreed !== true) {
+      return NextResponse.json(
+        { error: intl ? E.errBooking : "카드사를 선택하고 결제에 필요한 약관에 동의해주세요." },
+        { status: 400 },
+      );
+    }
   }
 
   const name = body.name?.trim() ?? "";

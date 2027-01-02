@@ -76,13 +76,27 @@ try{
  await writeFile(join(dir,'response.mjs'),'export const NextResponse = Response;');
  await build('ai-traffic/classify.ts','classify.mjs');
  await build('funnel/booking-source.ts','source.mjs',[['"@/lib/ai-traffic/classify"','"./classify.mjs"']]);
+ await build('payments/domestic-cards.ts','domestic-cards.mjs');
  await build('../app/api/reservations/route.ts','route.mjs',[
+  ['"@/lib/payments/domestic-cards"','"./domestic-cards.mjs"'],
   ['"@/lib/funnel/booking-source"','"./source.mjs"'],
   ['"next/server"','"./response.mjs"'],
   ['"@/lib/payments/toss"','"./toss.mjs"'],
   ['"@/lib/i18n/patient"','"./patient.mjs"'],
  ]);
  const {POST}=await import(pathToFileURL(join(dir,'route.mjs')));
+ reset();
+ const direct=(fields)=>POST(new Request('http://localhost/api/reservations',{
+  method:'POST',body:JSON.stringify({...input('ko',50000,'KRW'),noticeConfirmed:true,directCard:'SHINHAN',paymentTermsAgreed:true,...fields}),
+ }));
+ for(const fields of [{noticeConfirmed:false},{paymentTermsAgreed:false},{paymentTermsAgreed:undefined},
+  {paymentTermsAgreed:'true'},{directCard:undefined},{directCard:'UNKNOWN'},{directCard:'toString'},
+  {directCard:['SHINHAN']},{lang:'ru'},{lang:'en'},{lang:'zh'}]){
+  check((await direct(fields)).status===400 && id===0 && pgCalls===0,'invalid direct card requests never hold slots');
+ }
+ const cardOrder=await direct({});
+ check(cardOrder.ok && tables.payments.length===1 && tables.payments[0].pg_provider==='toss','direct uses same Toss payment');
+ check((await direct({directCard:'HANA'})).status===409 && tables.payments.length===1,'no second payment for held slot');
  for(const lang of ['ko','en','zh','ru']){
   reset();
   const data=lang==='ko'?input(lang,50000,'KRW'):input(lang,50,'USD');
